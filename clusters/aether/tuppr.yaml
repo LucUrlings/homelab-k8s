@@ -1,0 +1,23 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: tuppr
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: ghcr.io/home-operations/charts
+    chart: tuppr
+    targetRevision: 0.5.16
+    helm:
+      releaseName: tuppr
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: system-upgrade
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
