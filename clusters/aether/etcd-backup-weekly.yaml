@@ -1,0 +1,70 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: etcd-backup-weekly
+  namespace: backups
+spec:
+  schedule: "15 3 * * 0"
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 5
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 900
+      template:
+        spec:
+          restartPolicy: Never
+          containers:
+            - name: talos-backup
+              image: ghcr.io/siderolabs/talos-backup:v0.1.0
+              workingDir: /tmp
+              command:
+                - /talos-backup
+              envFrom:
+                - secretRef:
+                    name: backblaze-credentials
+              env:
+                - name: AWS_REGION
+                  value: eu-central-003
+                - name: AWS_REQUEST_CHECKSUM_CALCULATION
+                  value: when_required
+                - name: CUSTOM_S3_ENDPOINT
+                  value: https://s3.eu-central-003.backblazeb2.com
+                - name: BUCKET
+                  value: lucurlings-aether-backups
+                - name: CLUSTER_NAME
+                  value: aether
+                - name: S3_PREFIX
+                  value: etcd/weekly
+                - name: AGE_RECIPIENT_PUBLIC_KEY
+                  value: "age1pq1gx782qd5wauph9r7n3l3hwttr86p50cupxwn5vykpwmp7j72apfxgevzk25anqyckalnt6j707ppr7hhysww0z0t4xfxujq08yfhe6m99ty2qwr2xg2vz4g959ufdcd9gn8mjuu9xy53q9veq54vywzm2faqg4kyh2a2c32wf5vvh944hzdk2mfxn9lcrfmyt35yeq7ywvhrqkmahxg064ja2dj9w6n99zcr0pd5fz29hj685w53dp864qjh9z74kshwe6336ksj2mafnus45l2ssxfk75mwap6qzlx4k5982u5fqulypz9g575qrgcq9npd2z9j7ap9432st3cfxf2t5svs3tks54z7edddxtzyjyqcsl5qw3wmqecwxpq4xu5khzzjqp95jju4vu2c2qphsxg5agree0ap24cj6x0f9vqa67y6hgqjy9jvk7ha897xnawvkmz9hnru33xdvyz2ms0vrzc9cfzcl58sw6gv0pwf6xq6n6j4cwfyv95k8atxsh0n82tpqsfe7dte2e43zzmgyluw5fxe32pdds4r7wg8tg8qgqv8dyjc8cn6u2v3nu9550ugqaer7p7snu65gjgc86m5pyakgvmvtfmv2wnf5jufr5w3ytcz89hrgrrw52mheqx2cxnsjk9wr0yp4wn4hefmgt343ar80vh5vg2rjepdyqjnpd3p9qwxhvtlpgn6hgvdragp4ncylq6upvnhjw4gl3wuzdyawsn6sxgm4ucz92fswcwwy7nwfh2vmx5twncsys2acyek3pwp75epv22h2rv6kl903pgp866zhl9qlqhfjvl5vt7ak3jxmqszqjtm6jg3wj89z3qm8yegxcr34nqjmqt5eps22x4klx6lrgylmqztyhptxhpt5avuf3ww87ypqlsckydjszssdsp7627m422mk5c8z67rzzvfzm2mt0zn5jt509e45lp6ve97wnldwmzvvxvc7zevqlwf8ujyg6le8zpxjfzwamgf37x8cz7jyk69gc9lrufznvnxca93c047g7ktv3cw9wfe0lwt8sv5zr76xmuskyrmejut3nyquslfsdlmsgk72qh6wrxfztrszjjm2nztvj97zzhc9xjsm55rjgmsv7vnpnkvfystsap5hq4mxfwjw22dn0d8gqtlss278l464n7kg0pxcc7va3m0xdsupvqcqv4t875l2pwu7djfnwrhvuavu7zcx8x75292dw5x23wd34przyjjjw6zfrn0yhp8k2fmahdy65mjhdnwwumjydg4ewpvyc4rfr45nu6rfwed4pfy5gnrxmqm9tey4pk0pnan7pt557ualm7gm83qq3sds6s5js67dzepcjvuk6dx4na7ymhu0gqk75jdau9n3vxqc2rarf2sj2rlx5nqc0e894szpprpv6udwxsxrmr5d73sst64ccp2ykdan3u5fyj5s7zgx02r9ppzhfq6wx260trt389ugwtjh8jlxqs65xyc2v4r77wtprq8tsr7j8sftxnz4hy7slrte4asrkjvyvzxwqlvgk5gvvptnh5grfygsehzh0yk84sgpgrzchtmv0lt4pvtkjvrsde73ma85c2v4k490f5lvmyva3ranqgj0cgurt6tvmap00ryngt9vg5672rvkesns4cpgf9qwacquwmzcdsjt4pccswyukw4r8zdnvc5z4vrvxssxkjrzcrz6e5htr23k9v8ta60wng6eqagju2nma939xz4xmxrqdx7y68ae7vc6tmzc6gqka2g5t5w3zwat9j748uss633xe8wzej3pgv4fjv45kx9q88ke4qdqxvv5afmaqp6ce0q9385x3fqa3uc8fv7pe5d6dxtuhlwh4he57h68e2q47srd3gq9mw4ak4hcqw2l4644xm2lv9w4xpfy5zh9wlnrmg4hr5gpudhhkvt"
+                - name: ENABLE_COMPRESSION
+                  value: "false"
+              securityContext:
+                runAsUser: 1000
+                runAsGroup: 1000
+                runAsNonRoot: true
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop: ["ALL"]
+                seccompProfile:
+                  type: RuntimeDefault
+              volumeMounts:
+                - name: tmp
+                  mountPath: /tmp
+                - name: talos
+                  mountPath: /.talos
+                - name: talos-secrets
+                  mountPath: /var/run/secrets/talos.dev
+                  readOnly: true
+          volumes:
+            - name: tmp
+              emptyDir:
+                medium: Memory
+            - name: talos
+              emptyDir: {}
+            - name: talos-secrets
+              secret:
+                secretName: talos-backup-secrets
