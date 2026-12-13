@@ -1,0 +1,27 @@
+# macOS
+.DS_Store
+
+# Environment variables
+.env
+.env.*
+
+# Talos
+talosconfig
+controlplane.yaml
+worker.yaml
+aether-*.yaml
+secrets.yaml
+
+# Kubernetes
+kubeconfig
+kubeconfig.*
+
+# Private keys
+*.key
+*.pem
+age.key
+keys.txt
+
+# Editors
+.idea/
+.vscode/
