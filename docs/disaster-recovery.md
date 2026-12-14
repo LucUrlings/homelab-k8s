@@ -1,43 +1,43 @@
 # Disaster recovery
 
-For a failed control-plane SSD, follow steps 1–3 of
-[Bootstrap](bootstrap.md) using the original cluster credentials.
+If a control plane still has quorum, replace the failed member.
+For total loss, follow [Bootstrap](bootstrap.md) with the original
+Talos credentials. Recover the 1Password service account token before
+starting Argo CD. Reissue generated credentials as needed.
 
-Do not run a normal bootstrap.
+Keep stateful apps stopped until their data and credentials are
+restored and verified. Git cannot recover database rows or PVC contents.
+Aether has no automated application-data backup yet.
 
-## Retrieve the backup
+Old encrypted etcd snapshots in B2 expire under the existing lifecycle
+rules. Keep the age key in Aether Infrastructure. Restoring one can
+reactivate old jobs and permissions. Review those before reconnecting.
 
-Download a known-good encrypted snapshot from the
-`lucurlings-aether-backups` Backblaze B2 bucket.
+## One-time transition from etcd backups
 
-Save it as `~/Downloads/backup.snap.age`.
-
-Retrieve the decryption key from 1Password.
-
-```bash
-op document get "Aether - Backup Encryption Key" \
-  --vault "Aether Infrastructure" \
-  --out-file ~/.talos/aether/backup-age.key
-```
-
-## Restore etcd
+After merging, apply the root's new retry settings. Verify the child
+apps have adopted the store, Cloudflare secret and Talos policy. Do
+not prune the whole root during this handover.
 
 ```bash
-age -d -i ~/.talos/aether/backup-age.key \
-  -o ~/.talos/aether/restore.snapshot \
-  ~/Downloads/backup.snap.age
-
-talosctl bootstrap --nodes "$NODE_IP" \
-  --recover-from ~/.talos/aether/restore.snapshot
-```
-
-## Verify
-
-```bash
-talosctl health
-kubectl get nodes
+kubectl apply -f bootstrap/argocd/root.yaml
 kubectl get applications -n argocd
+kubectl get cronjobs,jobs,externalsecrets,serviceaccounts.talos.dev -n backups
 ```
 
-Etcd backups do not include persistent application data.
-Snapshot restoration has not yet been tested.
+Once the root tracks the merged revision, the new children are synced,
+and no backup job is running, remove just the retired resources.
+
+```bash
+kubectl -n backups delete cronjob etcd-backup-daily etcd-backup-weekly etcd-backup-monthly --ignore-not-found
+kubectl -n backups delete job etcd-backup-pre-upgrade --ignore-not-found
+kubectl -n backups delete externalsecret backblaze-credentials --ignore-not-found
+kubectl -n backups delete serviceaccounts.talos.dev talos-backup-secrets --ignore-not-found
+kubectl -n backups delete secret backblaze-credentials talos-backup-secrets --ignore-not-found
+```
+
+Delete the old backups namespace only after checking it contains
+nothing else. Retire the B2 upload key. Apply the access document
+from [Bootstrap step 3](bootstrap.md#3-install-talos) to a fresh export
+of the live Talos config, review the no-reboot dry run, then update
+the node and its recovery copy in 1Password.

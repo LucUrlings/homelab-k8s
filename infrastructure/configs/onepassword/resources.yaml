@@ -1,0 +1,19 @@
+apiVersion: external-secrets.io/v1
+kind: ClusterSecretStore
+metadata:
+  name: onepassword
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  conditions:
+    - namespaces:
+        - external-secrets
+        - cert-manager
+  provider:
+    onepasswordSDK:
+      vault: Aether
+      auth:
+        serviceAccountSecretRef:
+          name: onepassword-service-account
+          namespace: external-secrets
+          key: token

@@ -1,21 +1,27 @@
-apiVersion: external-secrets.io/v1
-kind: ExternalSecret
+apiVersion: argoproj.io/v1alpha1
+kind: Application
 metadata:
   name: cloudflare-cert-manager
-  namespace: cert-manager
-  annotations:
-    argocd.argoproj.io/sync-wave: "-1"
-    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+  namespace: argocd
 spec:
-  refreshInterval: 12h
-  secretStoreRef:
-    name: onepassword
-    kind: ClusterSecretStore
-  target:
-    name: cloudflare-cert-manager
-    creationPolicy: Owner
-    deletionPolicy: Retain
-  data:
-    - secretKey: api-token
-      remoteRef:
-        key: cloudflare-cert-manager/credential
+  project: default
+  source:
+    repoURL: https://github.com/LucUrlings/homelab-k8s.git
+    targetRevision: main
+    path: infrastructure/configs/cloudflare-cert-manager
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: cert-manager
+  syncPolicy:
+    retry:
+      limit: 8
+      backoff:
+        duration: 5s
+        factor: 2
+        maxDuration: 2m
+    automated:
+      prune: false
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true

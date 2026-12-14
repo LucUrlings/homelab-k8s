@@ -37,30 +37,16 @@ Grant the cluster read-only access to the Aether vault.
 Synchronize secrets every 12 hours and retain existing Kubernetes
 secrets during provider outages.
 
-## 004 · Cluster backups
+## 004 · Recovery
 
-Accepted on 13 December 2026.
+Rebuild Kubernetes from Git and 1Password. Retire scheduled and
+pre-upgrade etcd snapshots. Keep the existing B2 lifecycle rules
+and decryption key until the last snapshot expires.
 
-Store encrypted etcd snapshots in Backblaze B2 using its
-S3-compatible API.
-
-Encrypt snapshots before upload using post-quantum age encryption.
-Keep the private decryption key outside the cluster.
-
-| Schedule | Time (UTC) |
-| --- | --- |
-| Daily | 03:00 |
-| Weekly | Sunday 03:15 |
-| Monthly | First day 03:30 |
-| Pre-upgrade | Argo CD PreSync hook |
-
-Manage retention through Backblaze lifecycle rules.
-Retain monthly snapshots for two years.
-
-Use a dedicated write-only application key restricted to the
-etcd/ prefix.
-
-Application data requires independent backups.
+Aether currently has one control plane. Plan for three schedulable
+control-plane nodes when all three machines are available. Losing one
+member then leaves a quorum. Back up application data independently
+and test recovery before relying on a stateful service.
 
 ## 005 · Dependency management
 
@@ -99,14 +85,9 @@ subject to successful integration testing.
 
 Use WireGuard for private remote access.
 
-## 008 · Bootstrap ordering
+## 008 · Bootstrap
 
-Accepted on 14 December 2026.
-
-Bootstrap Cilium and Argo CD manually through Helm.
-Transfer management to Argo CD after installation.
-
-Use sync waves and custom Application health checks to deploy
-infrastructure in dependency order.
-
-Keep bootstrap credentials outside Git.
+Install Cilium and Argo CD with Helm and apply the Talos access
+policy before enabling GitOps. The root manages child applications.
+Each retries independently while operators install their CRDs.
+After retries run out, resolve the error and sync the affected app.

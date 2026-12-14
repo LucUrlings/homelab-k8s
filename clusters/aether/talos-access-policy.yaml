@@ -1,32 +1,26 @@
-apiVersion: admissionregistration.k8s.io/v1
-kind: ValidatingAdmissionPolicy
+apiVersion: argoproj.io/v1alpha1
+kind: Application
 metadata:
-  name: restrict-talos-access
-  annotations:
-    argocd.argoproj.io/sync-wave: "-5"
+  name: talos-access-policy
+  namespace: argocd
 spec:
-  failurePolicy: Fail
-  matchConstraints:
-    resourceRules:
-      - apiGroups: ["talos.dev"]
-        apiVersions: ["*"]
-        operations: ["CREATE", "UPDATE"]
-        resources: ["serviceaccounts"]
-  validations:
-    - expression: >-
-        (request.namespace == 'backups' &&
-         object.spec.roles == ['os:etcd:backup']) ||
-        (request.namespace == 'system-upgrade' &&
-         object.metadata.name == 'tuppr-talosconfig' &&
-         object.spec.roles == ['os:admin'])
-      message: "Talos role is not permitted for this service account."
----
-apiVersion: admissionregistration.k8s.io/v1
-kind: ValidatingAdmissionPolicyBinding
-metadata:
-  name: restrict-talos-access
-  annotations:
-    argocd.argoproj.io/sync-wave: "-5"
-spec:
-  policyName: restrict-talos-access
-  validationActions: [Deny]
+  project: default
+  source:
+    repoURL: https://github.com/LucUrlings/homelab-k8s.git
+    targetRevision: main
+    path: infrastructure/configs/talos-access-policy
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    retry:
+      limit: 8
+      backoff:
+        duration: 5s
+        factor: 2
+        maxDuration: 2m
+    automated:
+      prune: false
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true

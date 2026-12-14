@@ -1,0 +1,26 @@
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: restrict-talos-access
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["talos.dev"]
+        apiVersions: ["*"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["serviceaccounts"]
+  validations:
+    - expression: >-
+        request.namespace == 'system-upgrade' &&
+        object.metadata.name == 'tuppr-talosconfig' &&
+        object.spec.roles == ['os:admin']
+      message: "Talos role is not permitted for this service account."
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: restrict-talos-access
+spec:
+  policyName: restrict-talos-access
+  validationActions: [Deny]
