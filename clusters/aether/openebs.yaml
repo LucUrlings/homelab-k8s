@@ -1,0 +1,46 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: openebs
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://openebs.github.io/dynamic-localpv-provisioner
+    chart: localpv-provisioner
+    targetRevision: 4.6.0
+    helm:
+      releaseName: openebs
+      valuesObject:
+        analytics:
+          enabled: false
+        localpv:
+          basePath: /var/openebs/local
+        hostpathClass:
+          enabled: true
+          name: openebs-hostpath
+          isDefaultClass: true
+          reclaimPolicy: Retain
+          xfsQuota:
+            enabled: true
+            softLimitGrace: "0%"
+            hardLimitGrace: "0%"
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: openebs
+  syncPolicy:
+    managedNamespaceMetadata:
+      labels:
+        pod-security.kubernetes.io/enforce: privileged
+    retry:
+      limit: 8
+      backoff:
+        duration: 5s
+        factor: 2
+        maxDuration: 2m
+    automated:
+      prune: false
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
