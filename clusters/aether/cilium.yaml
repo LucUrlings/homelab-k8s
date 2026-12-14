@@ -22,3 +22,6 @@ spec:
   syncPolicy:
     syncOptions:
       - ServerSideApply=true
+    automated:
+      prune: false
+      selfHeal: true
