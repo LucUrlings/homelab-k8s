@@ -24,7 +24,7 @@ spec:
             - name: BUCKET
               value: lucurlings-aether-backups
             - name: CLUSTER_NAME
-              value: aether
+              value: aether-pre-upgrade
             - name: S3_PREFIX
               value: etcd/daily
             - name: AGE_RECIPIENT_PUBLIC_KEY
