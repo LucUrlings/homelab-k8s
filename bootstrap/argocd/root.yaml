@@ -15,6 +15,12 @@ spec:
     server: https://kubernetes.default.svc
     namespace: argocd
   syncPolicy:
+    retry:
+      limit: 8
+      backoff:
+        duration: 5s
+        factor: 2
+        maxDuration: 2m
     automated:
       prune: false
       selfHeal: true

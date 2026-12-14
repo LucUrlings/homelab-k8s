@@ -3,8 +3,6 @@ kind: Application
 metadata:
   name: cilium
   namespace: argocd
-  annotations:
-    argocd.argoproj.io/sync-wave: "-4"
 spec:
   project: default
   sources:
@@ -22,6 +20,12 @@ spec:
     server: https://kubernetes.default.svc
     namespace: kube-system
   syncPolicy:
+    retry:
+      limit: 8
+      backoff:
+        duration: 5s
+        factor: 2
+        maxDuration: 2m
     syncOptions:
       - ServerSideApply=true
     automated:

@@ -1,8 +1,6 @@
 apiVersion: v1alpha1
 kind: KubeTalosAPIAccessConfig
 allowedRoles:
-  - os:etcd:backup
   - os:admin
 allowedKubernetesNamespaces:
-  - backups
   - system-upgrade

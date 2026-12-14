@@ -3,8 +3,7 @@
 This guide creates a fresh Kubernetes cluster using the existing
 Aether cluster identity.
 
-For recovery from an existing etcd snapshot, follow
-[Disaster recovery](disaster-recovery.md) instead.
+See [Disaster recovery](disaster-recovery.md) for restoring application data.
 
 ## 1. Prerequisites
 
@@ -61,6 +60,10 @@ Ensure api.aether.lucurlings.nl resolves to the control-plane
 address.
 
 ```bash
+# Replace the access document in older exports to remove backup privileges.
+config="$HOME/.talos/aether/aether-01.yaml"
+yq -i 'select(.kind == "KubeTalosAPIAccessConfig") = load("talos/patches/api-access.yaml")' "$config"
+
 talosctl validate \
   --config ~/.talos/aether/aether-01.yaml \
   --mode metal
@@ -123,10 +126,9 @@ helm repo add argo https://argoproj.github.io/argo-helm
 helm repo update argo
 
 helm install argocd argo/argo-cd \
-  --version "$(yq '.spec.sources[0].targetRevision' clusters/aether/argocd.yaml)" \
+  --version "$(yq '.spec.source.targetRevision' clusters/aether/argocd.yaml)" \
   --namespace argocd \
   --create-namespace \
-  --values infrastructure/configs/argocd/values.yaml \
   --wait --timeout 10m
 ```
 
@@ -157,7 +159,8 @@ proceeding. Applying the root application enables automated
 reconciliation.
 
 ```bash
-kubectl apply -f bootstrap/argocd/root.yaml
+kubectl apply -f infrastructure/configs/talos-access-policy/resources.yaml &&
+  kubectl apply -f bootstrap/argocd/root.yaml
 
 kubectl get applications -n argocd -w
 ```
@@ -192,10 +195,9 @@ cilium status
 kubectl get nodes
 kubectl get applications -n argocd
 kubectl get clustersecretstores
-kubectl get externalsecrets -n backups
-kubectl get cronjobs -n backups
+kubectl get externalsecrets -n cert-manager
 kubectl get talosupgrades,kubernetesupgrades
 ```
 
 Confirm that all nodes are Ready, applications are healthy,
-credentials are synchronized and backup schedules are active.
+and the Cloudflare credential is synchronized.

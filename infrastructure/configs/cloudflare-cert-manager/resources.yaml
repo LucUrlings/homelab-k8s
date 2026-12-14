@@ -1,10 +1,9 @@
 apiVersion: external-secrets.io/v1
 kind: ExternalSecret
 metadata:
-  name: backblaze-credentials
-  namespace: backups
+  name: cloudflare-cert-manager
+  namespace: cert-manager
   annotations:
-    argocd.argoproj.io/sync-wave: "-1"
     argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
 spec:
   refreshInterval: 12h
@@ -12,13 +11,10 @@ spec:
     name: onepassword
     kind: ClusterSecretStore
   target:
-    name: backblaze-credentials
+    name: cloudflare-cert-manager
     creationPolicy: Owner
     deletionPolicy: Retain
   data:
-    - secretKey: AWS_ACCESS_KEY_ID
+    - secretKey: api-token
       remoteRef:
-        key: backblaze-etcd-backup/username
-    - secretKey: AWS_SECRET_ACCESS_KEY
-      remoteRef:
-        key: backblaze-etcd-backup/credential
+        key: cloudflare-cert-manager/credential
