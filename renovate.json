@@ -1,6 +1,44 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": [
-    "config:recommended"
+  "extends": ["config:recommended"],
+  "automerge": false,
+  "dependencyDashboard": {"enabled": true},
+  "timezone": "Europe/Amsterdam",
+  "prConcurrentLimit": 5,
+  "argocd": {
+    "managerFilePatterns": [
+      "/^clusters/.*\\.ya?ml$/",
+      "/^bootstrap/.*\\.ya?ml$/"
+    ]
+  },
+  "kubernetes": {
+    "managerFilePatterns": [
+      "/^clusters/.*\\.ya?ml$/",
+      "/^infrastructure/.*\\.(ya?ml|json)$/"
+    ]
+  },
+  "customManagers": [
+    {
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^infrastructure/upgrades/.*\\.yaml$/"
+      ],
+      "matchStrings": [
+        "# renovate: datasource=docker depName=(?<depName>[^\\s]+)\\s+version: (?<currentValue>[^\\s]+)"
+      ],
+      "datasourceTemplate": "docker"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "Require separate infrastructure upgrade PRs",
+      "matchPackageNames": [
+        "ghcr.io/siderolabs/talos",
+        "ghcr.io/siderolabs/kubelet"
+      ],
+      "groupName": null,
+      "automerge": false,
+      "labels": ["infrastructure", "upgrade"]
+    }
   ]
 }
