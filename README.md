@@ -11,14 +11,14 @@ Aether runs Kubernetes on a single Talos Linux mini PC. The plan is to grow to t
 
 ## Current storage
 
-Most workloads can use the NVMe drive in the machine they run on. For apps like Jellyfin, we want the option to restart a single instance on another node and bring its configuration with it.
+Longhorn provides two storage classes for NVMe data. Both retain volumes when a claim is deleted.
 
 | Storage class | When to use it |
 | --- | --- |
-| [OpenEBS LocalPV Hostpath](clusters/aether/openebs.yaml) · `openebs-hostpath` | Default for node-local data. XFS quotas enforce each volume's size limit on the shared NVMe drive. |
-| [Longhorn](clusters/aether/longhorn.yaml) · `longhorn` | Opt in for app configuration that should follow a workload between nodes. Volumes currently have one replica. |
+| [`longhorn-local`](clusters/aether/longhorn-local.yaml) | Default for node-local data. A single replica stays on the workload's node. Losing that node makes the volume unavailable. |
+| [`longhorn`](clusters/aether/longhorn.yaml) | Choose this for app state such as Jellyfin configuration. Start with one replica and add a second on another node once available. |
 
-The [CloudNativePG operator](clusters/aether/cloudnative-pg.yaml) is installed. The [Docker migration plan](docs/migration.md) proposes moving NVMe storage to Longhorn and letting PostgreSQL handle database replication. Movies and TV shows will live on a separate 22 TB HDD without replication.
+The [CloudNativePG operator](clusters/aether/cloudnative-pg.yaml) is installed. The [Docker migration plan](docs/migration.md) uses local storage for each PostgreSQL instance so PostgreSQL handles replication. Movies and TV shows will stay on a separate 22 TB HDD without replication.
 
 ## What's next
 
