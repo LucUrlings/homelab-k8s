@@ -10,6 +10,7 @@ spec:
         - external-secrets
         - cert-manager
         - grafana
+        - postgresql
   provider:
     onepasswordSDK:
       vault: Aether

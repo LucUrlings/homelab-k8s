@@ -1,0 +1,22 @@
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: aether-postgres
+  namespace: postgresql
+spec:
+  imageName: ghcr.io/cloudnative-pg/postgresql:18.7-system-trixie
+  instances: 1
+  enableSuperuserAccess: false
+  bootstrap:
+    initdb:
+      database: authentik
+      owner: authentik
+      secret:
+        name: authentik-postgres
+  storage:
+    storageClass: longhorn-local
+    size: 10Gi
+  resources:
+    requests:
+      cpu: 100m
+      memory: 512Mi
