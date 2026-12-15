@@ -1,0 +1,41 @@
+# Docker to Aether migration
+
+Planning snapshot · 15 December 2026
+
+Move one service at a time. Keep Docker serving the remaining apps and leave wildcard DNS pointing at the old server until each route is ready.
+
+## Capacity
+
+The Docker host runs 50 containers. Its SSD uses 298 GiB, but the estimated active data is about 105 GiB without Devstation or 126–133 GiB with it. About 132 GiB of SSD usage still needs attribution. Some of it may overlap those estimates. Check inactive databases, unreferenced volumes and nested Docker storage before retiring the host.
+
+| Workload | Proposed initial allocation |
+| --- | ---: |
+| Watchtower PostgreSQL (93.2 GiB today) | 150 GiB |
+| Shared PostgreSQL (4.2 GiB today) | 20 GiB |
+| Application state | 20 GiB |
+| Devstation home and workspaces | 40 GiB |
+| Minecraft | 5 GiB |
+| Optional build and model caches | 50 GiB |
+| **Total with caches** | **285 GiB** |
+
+The first node has roughly 332 GiB of nominal Longhorn scheduling capacity. These estimates assume one copy and exclude snapshots, additional replicas and restore staging. Keep dumps off the target NVMe where possible. Measure peak RAM before moving heavy workloads onto the current 16 GB node. The three-node plan is 32 + 16 + 16 GB.
+
+## Storage plan
+
+OpenEBS is still the default. The proposal is to use Longhorn for all NVMe volumes and keep the media disk separate.
+
+- **`longhorn-local`** would be the default, with one strict-local replica for each CloudNativePG instance. Let PostgreSQL handle database replication. Keep Watchtower separate and give Bugsink, Umami and Aveon individual databases and roles in a shared cluster.
+- **`longhorn`** would hold application state such as Jellyfin configuration and Minecraft worlds. Start with one replica and increase selected volumes to two on separate nodes once capacity allows.
+- **Media** stays on the existing 22 TB ext4 HDD (12.82 TiB used). Preserve the files and export a common media and downloads tree over NFS. Give Jellyfin read-only media access and the automation apps write access. The disk and its host remain single points of failure.
+
+## Migration checklist
+
+- [ ] Test strict-local provisioning and persistence before retiring OpenEBS. Check for existing claims and verify that exactly one StorageClass is the default.
+- [ ] Add Metrics Server and measure peak usage. Set up Tinyauth with Google login and test Envoy routes before changing public traffic.
+- [ ] Check Backblaze B2 costs and retention. Restore a Longhorn backup and a PostgreSQL backup into isolated test workloads before moving real data.
+- [ ] Start with the website and Atlas. Rehearse a small PostgreSQL logical restore with Umami, then migrate Aveon and Bugsink. Check extensions and Redis state.
+- [ ] Test NFS permissions, imports and Jellyfin hardware acceleration. Stop SQLite writers before the final copy. Move Minecraft separately. Verify MinIO storage support and Time Machine discovery before moving the HDD.
+- [ ] Rehearse and time the Watchtower restore with `pg_stat_statements`. Pause writers and schedulers, reconcile RabbitMQ queues and MinIO objects, restore the final database and run migrations before restarting workers.
+- [ ] Move Devstation and CI runners last. Check for local-only images, nested volumes and workspaces before discarding build caches.
+
+For each cutover, verify data and login before switching traffic. Keep the old copy offline for rollback. If the new service accepts writes, reconcile them before switching back. Only repurpose the Docker SSD after reviewing unclassified data and verifying independent backups.

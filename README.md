@@ -9,7 +9,7 @@ Aether runs Kubernetes on a single Talos Linux mini PC. The plan is to grow to t
 - **HTTPS** — Envoy Gateway provides a shared entry point through the Kubernetes Gateway API. cert-manager uses Cloudflare DNS to obtain a Let's Encrypt wildcard certificate.
 - **Secrets** — External Secrets Operator syncs credentials from 1Password into Kubernetes Secrets.
 
-## Why two storage providers?
+## Current storage
 
 Most workloads can use the NVMe drive in the machine they run on. For apps like Jellyfin, we want the option to restart a single instance on another node and bring its configuration with it.
 
@@ -18,12 +18,12 @@ Most workloads can use the NVMe drive in the machine they run on. For apps like 
 | [OpenEBS LocalPV Hostpath](clusters/aether/openebs.yaml) · `openebs-hostpath` | Default for node-local data. XFS quotas enforce each volume's size limit on the shared NVMe drive. |
 | [Longhorn](clusters/aether/longhorn.yaml) · `longhorn` | Opt in for app configuration that should follow a workload between nodes. Volumes currently have one replica. |
 
-The [CloudNativePG operator](clusters/aether/cloudnative-pg.yaml) is installed. PostgreSQL instances will use OpenEBS so PostgreSQL can handle replication itself. Movies and TV shows will live on a separate 22 TB HDD without replication.
+The [CloudNativePG operator](clusters/aether/cloudnative-pg.yaml) is installed. The [Docker migration plan](docs/migration.md) proposes moving NVMe storage to Longhorn and letting PostgreSQL handle database replication. Movies and TV shows will live on a separate 22 TB HDD without replication.
 
 ## What's next
 
 - Add Metrics Server for live CPU and memory usage in K9s.
-- Add a second node, increase Longhorn volumes to two replicas and test recovery.
+- Add a second node, increase selected Longhorn volumes to two replicas and test recovery.
 - Back up application data and PostgreSQL to Backblaze B2 and test restores.
 - Set up Tinyauth with Google sign-in, monitoring and alerts before migrating Docker apps.
 
