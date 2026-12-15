@@ -1,0 +1,36 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: authentik
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: authentik-config
+  namespace: authentik
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  refreshInterval: 12h
+  secretStoreRef:
+    name: onepassword
+    kind: ClusterSecretStore
+  target:
+    name: authentik-config
+    creationPolicy: Owner
+    deletionPolicy: Retain
+    template:
+      data:
+        AUTHENTIK_SECRET_KEY: "{{ .secretKey }}"
+        AUTHENTIK_POSTGRESQL__HOST: aether-postgres-rw.postgresql.svc.cluster.local
+        AUTHENTIK_POSTGRESQL__NAME: authentik
+        AUTHENTIK_POSTGRESQL__USER: authentik
+        AUTHENTIK_POSTGRESQL__PASSWORD: "{{ .dbPassword }}"
+        AUTHENTIK_POSTGRESQL__SSLMODE: require
+  data:
+    - secretKey: secretKey
+      remoteRef:
+        key: authentik-secret-key/password
+    - secretKey: dbPassword
+      remoteRef:
+        key: authentik-postgres/password

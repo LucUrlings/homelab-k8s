@@ -11,6 +11,7 @@ spec:
         - cert-manager
         - grafana
         - postgresql
+        - authentik
   provider:
     onepasswordSDK:
       vault: Aether
