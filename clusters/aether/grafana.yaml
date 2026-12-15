@@ -1,0 +1,64 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: grafana
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://grafana-community.github.io/helm-charts
+    chart: grafana
+    targetRevision: "15.0.0"
+    helm:
+      releaseName: grafana
+      valuesObject:
+        replicas: 1
+        rbac:
+          create: false
+        serviceAccount:
+          create: true
+          name: grafana
+        admin:
+          existingSecret: grafana-admin
+        persistence:
+          enabled: true
+          storageClassName: longhorn
+          size: 2Gi
+        deploymentStrategy:
+          type: Recreate
+        datasources:
+          datasources.yaml:
+            apiVersion: 1
+            datasources:
+              - name: Prometheus
+                type: prometheus
+                uid: prometheus
+                url: http://monitoring-prometheus.monitoring.svc:9090
+                access: proxy
+                isDefault: true
+                jsonData:
+                  timeInterval: 30s
+        sidecar:
+          dashboards:
+            enabled: true
+            searchNamespace: monitoring
+            label: grafana_dashboard
+            labelValue: "1"
+            resource: configmap
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: grafana
+  syncPolicy:
+    retry:
+      limit: 8
+      backoff:
+        duration: 5s
+        factor: 2
+        maxDuration: 2m
+    automated:
+      prune: false
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
+      - SkipDryRunOnMissingResource=true

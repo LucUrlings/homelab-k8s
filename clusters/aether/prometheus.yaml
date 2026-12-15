@@ -1,0 +1,72 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: prometheus
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://prometheus-community.github.io/helm-charts
+    chart: kube-prometheus-stack
+    targetRevision: "96.2.2"
+    helm:
+      releaseName: prometheus
+      valuesObject:
+        fullnameOverride: monitoring
+        crds:
+          enabled: false
+        grafana:
+          enabled: false
+          forceDeployDashboards: true
+        kubeProxy:
+          enabled: false
+        kubeEtcd:
+          enabled: false
+        kubeScheduler:
+          enabled: false
+        kubeControllerManager:
+          enabled: false
+        kubelet:
+          serviceMonitor:
+            tlsConfig:
+              insecureSkipVerify: false
+        prometheusOperator:
+          admissionWebhooks:
+            certManager:
+              enabled: true
+        prometheus:
+          prometheusSpec:
+            replicas: 1
+            scrapeInterval: 30s
+            retention: 15d
+            retentionSize: 15GB
+            storageSpec:
+              volumeClaimTemplate:
+                spec:
+                  storageClassName: longhorn-local
+                  accessModes: [ReadWriteOnce]
+                  resources:
+                    requests:
+                      storage: 20Gi
+        alertmanager:
+          alertmanagerSpec:
+            replicas: 1
+        kube-state-metrics:
+          replicas: 1
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  syncPolicy:
+    retry:
+      limit: 8
+      backoff:
+        duration: 5s
+        factor: 2
+        maxDuration: 2m
+    automated:
+      prune: false
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
+      - SkipDryRunOnMissingResource=true

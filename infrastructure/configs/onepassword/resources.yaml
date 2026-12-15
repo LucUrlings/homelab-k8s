@@ -9,6 +9,7 @@ spec:
     - namespaces:
         - external-secrets
         - cert-manager
+        - grafana
   provider:
     onepasswordSDK:
       vault: Aether
