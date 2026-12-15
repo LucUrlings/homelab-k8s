@@ -22,15 +22,16 @@ The first node has roughly 332 GiB of nominal Longhorn scheduling capacity. Thes
 
 ## Storage plan
 
-OpenEBS is still the default. The proposal is to use Longhorn for all NVMe volumes and keep the media disk separate.
+Use Longhorn for NVMe volumes and keep the media disk separate.
 
-- **`longhorn-local`** would be the default, with one strict-local replica for each CloudNativePG instance. Let PostgreSQL handle database replication. Keep Watchtower separate and give Bugsink, Umami and Aveon individual databases and roles in a shared cluster.
-- **`longhorn`** would hold application state such as Jellyfin configuration and Minecraft worlds. Start with one replica and increase selected volumes to two on separate nodes once capacity allows.
+- **`longhorn-local`** is the default, with one strict-local replica for each CloudNativePG instance. Let PostgreSQL handle database replication. Keep Watchtower separate and give Bugsink, Umami and Aveon individual databases and roles in a shared cluster.
+- **`longhorn`** is for application state such as Jellyfin configuration and Minecraft worlds. Start with one replica and increase selected volumes to two on separate nodes once capacity allows.
 - **Media** stays on the existing 22 TB ext4 HDD (12.82 TiB used). Preserve the files and export a common media and downloads tree over NFS. Give Jellyfin read-only media access and the automation apps write access. The disk and its host remain single points of failure.
 
 ## Migration checklist
 
-- [ ] Test strict-local provisioning and persistence before retiring OpenEBS. Check for existing claims and verify that exactly one StorageClass is the default.
+- [x] Verify strict-local provisioning and check the data checksum after recreating the pod.
+- [ ] Confirm no claims or volumes depend on OpenEBS, retire its provisioner and verify that only `longhorn-local` is the default.
 - [ ] Add Metrics Server and measure peak usage. Set up Tinyauth with Google login and test Envoy routes before changing public traffic.
 - [ ] Check Backblaze B2 costs and retention. Restore a Longhorn backup and a PostgreSQL backup into isolated test workloads before moving real data.
 - [ ] Start with the website and Atlas. Rehearse a small PostgreSQL logical restore with Umami, then migrate Aveon and Bugsink. Check extensions and Redis state.
