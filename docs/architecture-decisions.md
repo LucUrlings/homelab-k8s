@@ -75,13 +75,23 @@ policies and explicit access rules.
 
 ## 007 · Reverse proxy and authentication
 
-Accepted on 14 December 2026. Implementation pending.
+Updated on 16 December 2026.
 
 Use standalone Envoy Gateway with Kubernetes Gateway API.
 Keep Cilium's built-in Gateway API controller disabled.
 
-Use Tinyauth for forward authentication and Google sign-in,
-subject to successful integration testing.
+Use Authentik for browser sign-in. Prefer native OIDC and use Envoy
+Gateway OIDC for apps without it. Redirect directly to Authentik and
+disable local passwords where practical. Keep recovery credentials
+in 1Password and document how to restore local access.
+
+Restrict infrastructure apps to `authentik Admins`. Grant regular users
+access to selected media apps. Check API, mobile and TV clients before
+requiring browser redirects.
+
+For Grafana recovery, revert the SSO-only settings in Git so Argo CD
+restores the login form and basic authentication. Use the local admin
+credentials from 1Password.
 
 Use WireGuard for private remote access.
 
