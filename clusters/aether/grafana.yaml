@@ -13,6 +13,37 @@ spec:
       releaseName: grafana
       valuesObject:
         replicas: 1
+        # Resolve the issuer through Envoy inside Aether while public DNS points to Docker.
+        hostAliases:
+          - ip: "10.104.0.155"
+            hostnames:
+              - auth.lucurlings.nl
+        envValueFrom:
+          GF_AUTH_GENERIC_OAUTH_CLIENT_ID:
+            secretKeyRef:
+              name: grafana-oidc
+              key: client-id
+          GF_AUTH_GENERIC_OAUTH_CLIENT_SECRET:
+            secretKeyRef:
+              name: grafana-oidc
+              key: client-secret
+        grafana.ini:
+          server:
+            root_url: https://grafana.lucurlings.nl
+          auth.generic_oauth:
+            enabled: true
+            name: Authentik
+            allow_sign_up: true
+            auto_login: false
+            scopes: openid profile email
+            auth_url: https://auth.lucurlings.nl/application/o/authorize/
+            token_url: https://auth.lucurlings.nl/application/o/token/
+            api_url: https://auth.lucurlings.nl/application/o/userinfo/
+            validate_id_token: true
+            jwk_set_url: https://auth.lucurlings.nl/application/o/grafana/jwks/
+            use_pkce: true
+            role_attribute_path: "contains(groups[*], 'authentik Admins') && 'Admin'"
+            role_attribute_strict: true
         rbac:
           create: false
         serviceAccount:
