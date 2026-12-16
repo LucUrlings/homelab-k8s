@@ -34,7 +34,7 @@ spec:
             enabled: true
             name: Authentik
             allow_sign_up: true
-            auto_login: false
+            auto_login: true
             scopes: openid profile email
             auth_url: https://auth.lucurlings.nl/application/o/authorize/
             token_url: https://auth.lucurlings.nl/application/o/token/
@@ -44,6 +44,10 @@ spec:
             use_pkce: true
             role_attribute_path: "contains(groups[*], 'authentik Admins') && 'Admin'"
             role_attribute_strict: true
+          auth:
+            disable_login_form: true
+          auth.basic:
+            enabled: false
         rbac:
           create: false
         serviceAccount:
@@ -76,6 +80,7 @@ spec:
             label: grafana_dashboard
             labelValue: "1"
             resource: configmap
+            skipReload: true
   destination:
     server: https://kubernetes.default.svc
     namespace: grafana
