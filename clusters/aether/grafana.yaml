@@ -8,7 +8,7 @@ spec:
   source:
     repoURL: https://grafana-community.github.io/helm-charts
     chart: grafana
-    targetRevision: "15.0.0"
+    targetRevision: "15.1.0"
     helm:
       releaseName: grafana
       valuesObject:
