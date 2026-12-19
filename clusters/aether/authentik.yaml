@@ -20,7 +20,7 @@ spec:
         serviceAccount:
           create: false
         server:
-          replicas: 1
+          replicas: 2
           serviceAccountName: default
           automountServiceAccountToken: false
           containerSecurityContext:
@@ -28,6 +28,11 @@ spec:
             capabilities:
               drop:
                 - ALL
+          deploymentStrategy:
+            type: RollingUpdate
+            rollingUpdate:
+              maxSurge: 0
+              maxUnavailable: 1
         worker:
           replicas: 1
           serviceAccountName: default
@@ -43,6 +48,8 @@ spec:
             runAsUser: 1000
             seccompProfile:
               type: RuntimeDefault
+          affinity:
+            podAntiAffinity: hard
   destination:
     server: https://kubernetes.default.svc
     namespace: authentik
