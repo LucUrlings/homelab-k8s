@@ -20,8 +20,10 @@ spec:
         factor: 2
         maxDuration: 2m
     automated:
-      prune: false
+      prune: true
       selfHeal: true
+      allowEmpty: false
     syncOptions:
       - CreateNamespace=true
       - ServerSideApply=true
+      - Prune=confirm
