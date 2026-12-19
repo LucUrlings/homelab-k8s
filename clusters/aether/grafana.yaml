@@ -60,7 +60,7 @@ spec:
           storageClassName: longhorn
           size: 2Gi
           annotations:
-            argocd.argoproj.io/sync-options: Prune=confirm
+            argocd.argoproj.io/sync-options: Prune=confirm,Delete=confirm
         deploymentStrategy:
           type: Recreate
         datasources:
