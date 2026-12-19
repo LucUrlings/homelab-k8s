@@ -5,7 +5,7 @@ metadata:
   namespace: postgresql
 spec:
   imageName: ghcr.io/cloudnative-pg/postgresql:18.7-system-trixie
-  instances: 1
+  instances: 2
   enableSuperuserAccess: false
   bootstrap:
     initdb:
@@ -20,3 +20,7 @@ spec:
     requests:
       cpu: 100m
       memory: 512Mi
+  affinity:
+    enablePodAntiAffinity: true
+    podAntiAffinityType: required
+    topologyKey: kubernetes.io/hostname
