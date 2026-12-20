@@ -8,7 +8,6 @@ metadata:
   name: dashboard-{{ $slug }}
   namespace: {{ $.Release.Namespace }}
   annotations:
-    argocd.argoproj.io/sync-wave: "-1"
     argocd.argoproj.io/sync-options: Prune=confirm,Delete=confirm
 spec:
   targetRefs:

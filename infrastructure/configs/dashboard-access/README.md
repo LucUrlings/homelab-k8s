@@ -37,6 +37,13 @@ in the authentik namespace. Only trusted administrators should manage
 routes in that namespace. Internal service traffic and Kubernetes
 port-forwarding bypass browser authentication.
 
+The gateway application creates the HTTPS listeners independently.
+In dashboard-access, Argo CD waits for the listener deny policy in
+wave `-1` before publishing routes. Each route and its OIDC policy
+sync together in wave `0` because Envoy needs the route to report
+policy health. The listener policy denies access while the route
+has no policy.
+
 ## Add an Envoy dashboard
 
 1. Choose a unique slug for the host and a Service port. Check that the
@@ -45,9 +52,10 @@ port-forwarding bypass browser authentication.
 2. Create a Login in the Aether vault titled `aether-<slug>-oidc` with
    that client ID as username and a generated password. Add its Secret
    name to `blueprints.secrets` in [the Authentik application](../../../clusters/aether/authentik.yaml).
-3. Add the exact hostname listener and its deny policy target in
-   [the gateway configuration](../gateway/). Add the dashboard to the
-   values here. Keep service references limited to the UI port.
+3. Add the exact hostname listener `admin-<slug>` in
+   [the gateway configuration](../gateway/). Add the dashboard to
+   the values here. The chart adds its listener to the deny policy.
+   Keep service references limited to the UI port.
 4. Render with `helm template dashboard-access . -n authentik`. Check
    that anonymous access redirects to Authentik, a regular user is
    denied and an administrator reaches the intended dashboard. Check
@@ -55,13 +63,18 @@ port-forwarding bypass browser authentication.
 
 ## Operations
 
-After rotating a password, wait for the corresponding ExternalSecret
-to sync and for the mounted file to update. To reapply the blueprint,
+After rotating a password, wait for the ExternalSecrets in Authentik
+and the native app's namespace, if applicable, to sync. Wait for the
+worker's mounted file to update. To reapply the blueprint,
 run `kubectl -n authentik exec deploy/authentik-worker -- ak apply_blueprint mounted/cm-dashboard-oidc/dashboards.yaml`.
 For the native applications use
 `mounted/cm-native-oidc/native.yaml` instead. To validate a blueprint
 without persisting its changes, add `--dry-run` after `apply_blueprint`.
 Treat validation logs as confidential.
+
+After rotating Grafana's client secret, run
+`kubectl -n grafana rollout restart deployment/grafana` so Grafana
+reloads its environment. Verify a new login in a private window.
 
 To take a dashboard offline, remove its HTTPRoute and ReferenceGrant
 in Git first. Verify access is closed before removing its policy,
