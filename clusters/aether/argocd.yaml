@@ -28,3 +28,20 @@ spec:
     targetRevision: 10.20.12
     helm:
       releaseName: argocd
+      valuesObject:
+        configs:
+          cm:
+            url: https://localhost:8080
+            admin.enabled: true
+            users.anonymous.enabled: false
+            oidc.config: |
+              name: Authentik
+              issuer: https://auth.lucurlings.nl/application/o/argocd/
+              clientID: $argocd-oidc:client-id
+              clientSecret: $argocd-oidc:client-secret
+              requestedScopes: ["openid", "profile", "email"]
+          rbac:
+            policy.default: ""
+            scopes: "[groups]"
+            policy.csv: |
+              g, authentik Admins, role:admin
