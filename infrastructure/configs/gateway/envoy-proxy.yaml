@@ -8,6 +8,21 @@ spec:
     type: Kubernetes
     kubernetes:
       envoyDeployment:
-        replicas: 1
+        replicas: 2
+        pod:
+          labels:
+            gateway.lucurlings.nl/proxy: envoy
+          affinity:
+            podAntiAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                - labelSelector:
+                    matchLabels:
+                      gateway.lucurlings.nl/proxy: envoy
+                  topologyKey: kubernetes.io/hostname
+        strategy:
+          type: RollingUpdate
+          rollingUpdate:
+            maxSurge: 0
+            maxUnavailable: 1
       envoyService:
         type: ClusterIP
