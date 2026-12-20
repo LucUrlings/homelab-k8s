@@ -12,6 +12,7 @@ spec:
         - grafana
         - postgresql
         - authentik
+        - argocd
   provider:
     onepasswordSDK:
       vault: Aether
