@@ -25,4 +25,7 @@ spec:
             maxSurge: 0
             maxUnavailable: 1
       envoyService:
-        type: ClusterIP
+        type: LoadBalancer
+        externalTrafficPolicy: Cluster
+        annotations:
+          lbipam.cilium.io/ips: 192.168.1.241
