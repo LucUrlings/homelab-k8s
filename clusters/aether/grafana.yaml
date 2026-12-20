@@ -83,6 +83,55 @@ spec:
             labelValue: "1"
             resource: configmap
             skipReload: true
+            # Apply viewing defaults whenever the sidecar imports a dashboard.
+            env:
+              DASHBOARD_FROM: now-6h
+              DASHBOARD_REFRESH: 30s
+            script: /opt/dashboard-defaults/apply.py
+            extraMounts:
+              - name: dashboard-defaults
+                mountPath: /opt/dashboard-defaults
+                readOnly: true
+        extraVolumes:
+          - name: dashboard-defaults
+            configMap:
+              name: grafana-dashboard-defaults
+              defaultMode: 365 # 0555
+        extraObjects:
+          - apiVersion: v1
+            kind: ConfigMap
+            metadata:
+              name: grafana-dashboard-defaults
+              namespace: grafana
+            data:
+              apply.py: |
+                #!/usr/bin/env python
+                import json
+                import os
+                from pathlib import Path
+                from tempfile import NamedTemporaryFile
+
+                window = {"from": os.environ["DASHBOARD_FROM"], "to": "now"}
+                refresh = os.environ["DASHBOARD_REFRESH"]
+
+                for path in Path(os.environ["FOLDER"]).rglob("*.json"):
+                    try:
+                        dashboard = json.loads(path.read_text())
+                    except (FileNotFoundError, json.JSONDecodeError) as error:
+                        print(f"Skipping {path}: {error}")
+                        continue
+                    intervals = (dashboard.get("timepicker") or {}).get("refresh_intervals")
+                    if isinstance(intervals, list) and refresh not in intervals:
+                        intervals.insert(0, refresh)
+                    elif dashboard.get("time") == window and dashboard.get("refresh") == refresh:
+                        continue
+                    dashboard["time"] = window
+                    dashboard["refresh"] = refresh
+
+                    # Publish a complete file for Grafana's provisioning scan.
+                    with NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as tmp:
+                        json.dump(dashboard, tmp)
+                    os.replace(tmp.name, path)
   destination:
     server: https://kubernetes.default.svc
     namespace: grafana
