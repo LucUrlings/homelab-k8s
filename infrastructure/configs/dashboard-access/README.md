@@ -1,0 +1,69 @@
+# Infrastructure dashboard access
+
+[values.yaml](values.yaml) defines two sets of Authentik registrations.
+Each has a confidential OIDC provider and an `authentik Admins` binding.
+The worker reads two blueprints and their credentials from mounted
+Kubernetes volumes. External Secrets reads the credentials from the
+Aether vault.
+
+| Clients | Blueprint | Where login is handled |
+| --- | --- | --- |
+| Grafana and Argo CD | `native-oidc` | Each application's existing OIDC integration |
+| Longhorn, Hubble, Prometheus and Alertmanager | `dashboard-oidc` | Envoy on each dashboard route |
+
+## Native OIDC applications
+
+The native blueprint matches providers by the existing client ID,
+applications by slug and group bindings by target and group. The
+`argocd-oidc` and `grafana-oidc` items supply the same username and
+password fields to Authentik and the respective application. Keep these
+IDs stable. Changing one can create a second provider. Edit these
+registrations through Git because the worker reapplies managed fields.
+
+The launch URL and callback serve different purposes. Argo CD launches
+at `/auth/login` and receives the callback at `/auth/callback`. Grafana
+launches at its root and receives the callback at `/login/generic_oauth`.
+Keep the signing key, subject mode, mappings and existing grants stable
+during adoption. Verify both logins in a private window with an admin
+session still available for recovery. See the [recovery steps](../../../docs/architecture-decisions.md#007--reverse-proxy-and-authentication).
+
+## Envoy OIDC dashboards
+
+Only the members of `authentik Admins` may use these routes. Envoy
+checks the issuer, audience, signature and group on the ID token.
+The listener denies requests if the route policy is missing. Each
+ReferenceGrant names one Service and permits references from HTTPRoutes
+in the authentik namespace. Only trusted administrators should manage
+routes in that namespace. Internal service traffic and Kubernetes
+port-forwarding bypass browser authentication.
+
+## Add an Envoy dashboard
+
+1. Choose a unique slug for the host and a Service port. Check that the
+   client works with a browser sign-in redirect. Reserve the Authentik
+   application slug and client ID `aether-<slug>`.
+2. Create a Login in the Aether vault titled `aether-<slug>-oidc` with
+   that client ID as username and a generated password. Add its Secret
+   name to `blueprints.secrets` in [the Authentik application](../../../clusters/aether/authentik.yaml).
+3. Add the exact hostname listener and its deny policy target in
+   [the gateway configuration](../gateway/). Add the dashboard to the
+   values here. Keep service references limited to the UI port.
+4. Render with `helm template dashboard-access . -n authentik`. Check
+   that anonymous access redirects to Authentik, a regular user is
+   denied and an administrator reaches the intended dashboard. Check
+   API paths as well as the home page.
+
+## Operations
+
+After rotating a password, wait for the corresponding ExternalSecret
+to sync and for the mounted file to update. To reapply the blueprint,
+run `kubectl -n authentik exec deploy/authentik-worker -- ak apply_blueprint mounted/cm-dashboard-oidc/dashboards.yaml`.
+For the native applications use
+`mounted/cm-native-oidc/native.yaml` instead. To validate a blueprint
+without persisting its changes, add `--dry-run` after `apply_blueprint`.
+Treat validation logs as confidential.
+
+To take a dashboard offline, remove its HTTPRoute and ReferenceGrant
+in Git first. Verify access is closed before removing its policy,
+listener, group binding or client. Removing a blueprint entry does
+not by itself remove an existing Authentik application.

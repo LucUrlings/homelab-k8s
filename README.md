@@ -7,7 +7,7 @@ Aether runs Kubernetes on a single Talos Linux mini PC. The plan is to grow to t
 - **GitOps** — Argo CD syncs [the cluster manifests](clusters/aether/) from `main`. Renovate proposes updates by pull request. Tuppr applies Talos and Kubernetes upgrades.
 - **Networking** — Cilium replaces kube-proxy and enforces network policies. Hubble shows how traffic flows between workloads.
 - **HTTPS** — Envoy Gateway provides a shared entry point through the Kubernetes Gateway API. cert-manager uses Cloudflare DNS to obtain a Let's Encrypt wildcard certificate.
-- **Sign-in** — [Authentik](clusters/aether/authentik.yaml) provides SSO for Grafana and [Argo CD](https://argocd.lucurlings.nl). See the [access policy](docs/architecture-decisions.md#007--reverse-proxy-and-authentication).
+- **Sign-in** — [Authentik](clusters/aether/authentik.yaml) uses [Git-managed blueprints](infrastructure/configs/dashboard-access/README.md) for all six dashboards. Grafana and [Argo CD](https://argocd.lucurlings.nl) handle OIDC directly. Envoy handles it for Longhorn, Hubble, Prometheus and Alertmanager. See the [access policy](docs/architecture-decisions.md#007--reverse-proxy-and-authentication).
 - **Secrets** — External Secrets Operator syncs credentials from 1Password into Kubernetes Secrets.
 
 ## Current storage
@@ -26,6 +26,6 @@ The [CloudNativePG operator](clusters/aether/cloudnative-pg.yaml) is installed. 
 - Add Metrics Server for live CPU and memory usage in K9s.
 - Add a second node, increase selected Longhorn volumes to two replicas and test recovery.
 - Back up application data and PostgreSQL to Backblaze B2 and test restores.
-- Extend Authentik sign-in to the remaining infrastructure dashboards and configure alerts.
+- Configure alert notifications.
 
 [Architecture decisions](docs/architecture-decisions.md) · [Bootstrap](docs/bootstrap.md) · [Disaster recovery](docs/disaster-recovery.md)

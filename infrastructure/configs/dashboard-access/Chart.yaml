@@ -1,0 +1,5 @@
+apiVersion: v2
+name: dashboard-access
+description: Authentik clients and protected Envoy routes for Aether infrastructure
+type: application
+version: 0.1.0

@@ -1,0 +1,29 @@
+# A more specific HTTPRoute policy takes precedence. Without it, deny access.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: SecurityPolicy
+metadata:
+  name: dashboard-deny
+  namespace: networking
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+    argocd.argoproj.io/sync-options: Prune=confirm,Delete=confirm
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: envoy
+      sectionName: admin-longhorn
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: envoy
+      sectionName: admin-hubble
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: envoy
+      sectionName: admin-prometheus
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: envoy
+      sectionName: admin-alertmanager
+  authorization:
+    defaultAction: Deny
