@@ -93,6 +93,11 @@ For Grafana recovery, revert the SSO-only settings in Git so Argo CD
 restores the login form and basic authentication. Use the local admin
 credentials from 1Password.
 
+Envoy terminates HTTPS with the wildcard certificate and forwards HTTP
+to Argo CD on port 80. For recovery, remove the public HTTPRoute from Git
+and the cluster before enabling local login. Disable the account before
+restoring the route.
+
 Use WireGuard for private remote access.
 
 ## 008 · Bootstrap

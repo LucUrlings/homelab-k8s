@@ -169,12 +169,20 @@ Wait for all applications to become Synced and Healthy.
 
 ## 9. Configure administrator access
 
+Sign in to [Argo CD](https://argocd.lucurlings.nl) through Authentik with
+a member of `authentik Admins`. The `argocd-oidc` Login in the Aether vault
+holds the client ID and secret. The strict redirect URI is
+`https://argocd.lucurlings.nl/auth/callback`.
+
+The following local login steps are only for private recovery after
+removing the public route and enabling the built-in admin account.
+
 ```bash
-kubectl port-forward -n argocd svc/argocd-server 8080:443
+kubectl port-forward -n argocd svc/argocd-server 8080:80
 ```
 
-Open https://localhost:8080 and retrieve the initial admin
-password in another configured terminal.
+Open http://localhost:8080. Use the saved administrator password or,
+for a fresh install, retrieve the initial password in another terminal.
 
 ```bash
 argocd admin initial-password -n argocd
@@ -184,8 +192,10 @@ Change the password, save it in Aether Infrastructure and
 verify the new login before deleting the initial secret.
 
 ```bash
-kubectl delete secret argocd-initial-admin-secret -n argocd
+kubectl delete secret argocd-initial-admin-secret -n argocd --ignore-not-found
 ```
+
+Disable the local admin account before restoring the public route.
 
 ## 10. Verify the cluster
 
