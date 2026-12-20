@@ -1,0 +1,62 @@
+{{- range $slug, $_ := .Values.dashboards }}
+{{- $auth := printf "https://auth.%s/application/o" $.Values.domain }}
+{{- $issuer := printf "%s/aether-%s/" $auth $slug }}
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: SecurityPolicy
+metadata:
+  name: dashboard-{{ $slug }}
+  namespace: {{ $.Release.Namespace }}
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=confirm,Delete=confirm
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: dashboard-{{ $slug }}
+  csrf: {}
+  oidc:
+    provider:
+      issuer: {{ $issuer }}
+      authorizationEndpoint: {{ $auth }}/authorize/
+      tokenEndpoint: {{ $auth }}/token/
+      endSessionEndpoint: {{ $issuer }}end-session/
+    clientID: aether-{{ $slug }}
+    clientSecret:
+      name: aether-{{ $slug }}-oidc
+    redirectURL: https://{{ $slug }}.{{ $.Values.domain }}/oauth2/callback
+    logoutPath: /oauth2/logout
+    postLogoutRedirect:
+      disabled: true
+    scopes: [openid, profile]
+    cookieConfig:
+      sameSite: Lax
+    refreshToken: false
+    passThroughAuthHeader: false
+    forwardAccessToken: false
+    forwardIDToken:
+      header: Authorization
+  # Verify the ID token and enforce the group even if a binding is changed.
+  jwt:
+    providers:
+      - name: authentik-{{ $slug }}
+        issuer: {{ $issuer }}
+        audiences: [aether-{{ $slug }}]
+        remoteJWKS:
+          uri: {{ $issuer }}jwks/
+        extractFrom:
+          headers:
+            - name: Authorization
+              valuePrefix: "Bearer "
+  authorization:
+    defaultAction: Deny
+    rules:
+      - action: Allow
+        principal:
+          jwt:
+            provider: authentik-{{ $slug }}
+            claims:
+              - name: groups
+                valueType: StringArray
+                values: [{{ $.Values.adminGroup | quote }}]
+{{- end }}

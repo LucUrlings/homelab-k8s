@@ -1,0 +1,34 @@
+domain: lucurlings.nl
+adminGroup: authentik Admins
+dashboards:
+  longhorn:
+    title: Longhorn
+    namespace: longhorn-system
+    service: longhorn-frontend
+    port: 80
+  hubble:
+    title: Hubble
+    namespace: kube-system
+    service: hubble-ui
+    port: 80
+  prometheus:
+    title: Prometheus
+    namespace: monitoring
+    service: monitoring-prometheus
+    port: 9090
+  alertmanager:
+    title: Alertmanager
+    namespace: monitoring
+    service: monitoring-alertmanager
+    port: 9093
+
+# These services handle OIDC themselves. Keep their existing routes and client IDs.
+nativeClients:
+  grafana:
+    title: Grafana
+    launchPath: ""
+    callbackPath: /login/generic_oauth
+  argocd:
+    title: Argo CD
+    launchPath: /auth/login
+    callbackPath: /auth/callback

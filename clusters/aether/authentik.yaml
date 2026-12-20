@@ -33,6 +33,17 @@ spec:
             rollingUpdate:
               maxSurge: 0
               maxUnavailable: 1
+        blueprints:
+          configMaps:
+            - dashboard-oidc
+            - native-oidc
+          secrets:
+            - aether-longhorn-oidc
+            - aether-hubble-oidc
+            - aether-prometheus-oidc
+            - aether-alertmanager-oidc
+            - grafana-oidc
+            - argocd-oidc
         worker:
           replicas: 1
           serviceAccountName: default
