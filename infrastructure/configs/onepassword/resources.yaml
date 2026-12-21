@@ -13,6 +13,13 @@ spec:
         - postgresql
         - authentik
         - argocd
+        - aveon
+        - bugsink
+        - minecraft
+        - rclone
+        - timemachine
+        - umami
+        - watchtower
   provider:
     onepasswordSDK:
       vault: Aether
