@@ -106,3 +106,19 @@ Install Cilium and Argo CD with Helm and apply the Talos access
 policy before enabling GitOps. The root manages child applications.
 Each retries independently while operators install their CRDs.
 After retries run out, resolve the error and sync the affected app.
+
+## 009 · Workload placement and shared media
+
+Let Kubernetes place application pods on any eligible node by default.
+Use a hard node selector only when a workload needs hardware attached to
+that node. Document the dependency wherever the selector is defined.
+
+Jellyfin needs the Intel GPU on `aether-02` for Quick Sync. The NFS server
+needs the USB HDD attached to that same NUC. Radarr, Sonarr and the other
+media clients can use the share from any node. SABnzbd stores partial and
+finished downloads on the HDD. Jellyfin uses the local SSD for transcodes.
+Keep application databases
+and configuration separate from the shared media tree.
+
+A shared path lets a pod move between nodes. Access to the files still
+depends on the NUC, its disk and the NFS server.

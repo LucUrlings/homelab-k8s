@@ -26,7 +26,7 @@ Use Longhorn for NVMe volumes and keep the media disk separate.
 
 - **`longhorn-local`** is the default, with one strict-local replica for each CloudNativePG instance. Let PostgreSQL handle database replication. Keep Watchtower separate and give Bugsink, Umami and Aveon individual databases and roles in a shared cluster.
 - **`longhorn`** is for application state such as Jellyfin configuration and Minecraft worlds. Start with one replica and increase selected volumes to two on separate nodes once capacity allows.
-- **Media** stays on the existing 22 TB ext4 HDD (12.82 TiB used). Preserve the files and export a common media and downloads tree over NFS. Give Jellyfin read-only media access and the automation apps write access. The disk and its host remain single points of failure.
+- **Media** now uses the 22 TB XFS disk on `aether-02` at `/var/mnt/storage`. The old ext4 media library was discarded. Share only `library` over NFS. Give Jellyfin read-only media access and allow importers on either node to write. Losing the NUC interrupts access for every client.
 
 ## Migration checklist
 
