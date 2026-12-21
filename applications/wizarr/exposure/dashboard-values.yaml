@@ -1,0 +1,6 @@
+dashboards:
+  wizarr:
+    title: Wizarr
+    namespace: wizarr
+    service: wizarr
+    port: 5690
