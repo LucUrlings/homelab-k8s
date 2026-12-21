@@ -1,0 +1,33 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: watchtower-scheduling
+  namespace: watchtower
+data:
+  SavedSearchScheduling__PageSize: "50"
+  SavedSearchScheduling__PerSearchTimeoutSeconds: "15"
+  SavedSearchScheduling__InvocationTimeoutSeconds: "45"
+  SavedSearchScheduling__HealthStaleAfterSeconds: "180"
+  SavedSearchScheduling__WatchdogTimeoutSeconds: "60"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: watchtower-worker-policies
+  namespace: watchtower
+data:
+  WorkerPolicies__PollIntervalMilliseconds: "2000"
+  WorkerPolicies__Chrono24FetchDefaultConcurrency: "2"
+  WorkerPolicies__Chrono24FetchHardMaximum: "10"
+  WorkerPolicies__Chrono24FetchDefaultSessionRotationPageCount: "25"
+  WorkerPolicies__Chrono24FetchSessionRotationHardMaximum: "1000"
+  WorkerPolicies__Chrono24DiscoveryDefaultConcurrency: "1"
+  WorkerPolicies__Chrono24DiscoveryHardMaximum: "3"
+  WorkerPolicies__Chrono24DetailDefaultConcurrency: "3"
+  WorkerPolicies__Chrono24DetailHardMaximum: "10"
+  WorkerPolicies__EbayDiscoveryDefaultConcurrency: "1"
+  WorkerPolicies__EbayDiscoveryHardMaximum: "3"
+  WorkerPolicies__EbayDetailDefaultConcurrency: "2"
+  WorkerPolicies__EbayDetailHardMaximum: "10"
+  WorkerPolicies__ImageDefaultConcurrency: "2"
+  WorkerPolicies__ImageHardMaximum: "10"

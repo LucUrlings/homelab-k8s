@@ -1,0 +1,69 @@
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: watchtower-minio
+  namespace: watchtower
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=confirm,Delete=confirm
+spec:
+  refreshInterval: 12h
+  secretStoreRef:
+    name: onepassword
+    kind: ClusterSecretStore
+  target:
+    name: watchtower-minio
+    creationPolicy: Owner
+    deletionPolicy: Retain
+  data:
+    - secretKey: username
+      remoteRef:
+        key: watchtower-minio/username
+    - secretKey: password
+      remoteRef:
+        key: watchtower-minio/password
+    - secretKey: minio.license
+      remoteRef:
+        key: watchtower-minio/license
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: watchtower-objects
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=confirm,Delete=confirm
+spec:
+  capacity:
+    storage: 1Ti
+  accessModes:
+    - ReadWriteOnce
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  claimRef:
+    name: watchtower-objects
+    namespace: watchtower
+  local:
+    path: /var/mnt/watchtower-s3/restore-01
+  nodeAffinity:
+    required:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - key: storage.lucurlings.nl/watchtower
+              operator: In
+              values:
+                - "true"
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: watchtower-objects
+  namespace: watchtower
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=confirm,Delete=confirm
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: ""
+  resources:
+    requests:
+      storage: 1Ti
+  volumeName: watchtower-objects

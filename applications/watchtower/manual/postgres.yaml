@@ -1,0 +1,31 @@
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: watchtower-postgres
+  namespace: watchtower
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=confirm,Delete=confirm
+spec:
+  imageName: ghcr.io/cloudnative-pg/postgresql:18.7-system-trixie@sha256:aa612272d7842711011a266d763111ff0ada3a61b7c040d1e6905654fdd5b0f5
+  instances: 2
+  enableSuperuserAccess: false
+  bootstrap:
+    initdb:
+      database: watchtower
+      owner: watchtower
+      secret:
+        name: watchtower-postgres
+  postgresql:
+    parameters:
+      pg_stat_statements.track: all
+  storage:
+    storageClass: longhorn-local
+    size: 150Gi
+  resources:
+    requests:
+      cpu: 250m
+      memory: 1Gi
+  affinity:
+    enablePodAntiAffinity: true
+    podAntiAffinityType: required
+    topologyKey: kubernetes.io/hostname
