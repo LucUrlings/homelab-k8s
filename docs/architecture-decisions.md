@@ -113,12 +113,14 @@ Let Kubernetes place application pods on any eligible node by default.
 Use a hard node selector only when a workload needs hardware attached to
 that node. Document the dependency wherever the selector is defined.
 
-Jellyfin needs the Intel GPU on `aether-02` for Quick Sync. The NFS server
-needs the USB HDD attached to that same NUC. Radarr, Sonarr and the other
-media clients can use the share from any node. SABnzbd stores partial and
-finished downloads on the HDD. Jellyfin uses the local SSD for transcodes.
-Keep application databases
-and configuration separate from the shared media tree.
+Jellyfin runs on `aether-02` for the attached HDD and Intel Quick Sync.
+It reads `/var/mnt/storage/library/media` through a read-only local PV.
+Its temporary transcodes stay on the NUC SSD.
 
-A shared path lets a pod move between nodes. Access to the files still
-depends on the NUC, its disk and the NFS server.
+NFS-Ganesha exports the library from the same NUC. Radarr, Sonarr and
+other importers can use the share from any node. SABnzbd stores partial
+and finished downloads on the HDD. Keep application databases and
+configuration separate from the shared media tree.
+
+If Ganesha stops, Jellyfin can still read existing files. Losing the NUC
+or the HDD interrupts media access for everyone.
