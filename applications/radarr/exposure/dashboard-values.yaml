@@ -1,0 +1,6 @@
+dashboards:
+  radarr:
+    title: Radarr
+    namespace: radarr
+    service: radarr
+    port: 7878
