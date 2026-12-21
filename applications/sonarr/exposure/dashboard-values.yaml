@@ -1,0 +1,6 @@
+dashboards:
+  sonarr:
+    title: Sonarr
+    namespace: sonarr
+    service: sonarr
+    port: 8989
