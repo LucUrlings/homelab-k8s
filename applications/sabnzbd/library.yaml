@@ -1,0 +1,42 @@
+# Set the real NFS endpoint and export path before the first sync.
+# Static binding only. The server controls free space on the shared disk.
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: sabnzbd-library
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=confirm,Delete=confirm
+spec:
+  capacity:
+    storage: 1Ti
+  accessModes:
+    - ReadWriteMany
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ''
+  mountOptions:
+    - nfsvers=4.1
+    - hard
+    - proto=tcp
+  claimRef:
+    name: sabnzbd-library
+    namespace: sabnzbd
+  nfs:
+    server: nfs.aether.invalid
+    path: /library/usenet/complete
+    readOnly: false
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: sabnzbd-library
+  namespace: sabnzbd
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=confirm,Delete=confirm
+spec:
+  storageClassName: ''
+  volumeName: sabnzbd-library
+  accessModes:
+    - ReadWriteMany
+  resources:
+    requests:
+      storage: 1Ti

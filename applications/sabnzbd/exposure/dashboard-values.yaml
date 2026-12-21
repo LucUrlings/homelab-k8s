@@ -1,0 +1,6 @@
+dashboards:
+  sabnzbd:
+    title: SABnzbd
+    namespace: sabnzbd
+    service: sabnzbd
+    port: 8080
