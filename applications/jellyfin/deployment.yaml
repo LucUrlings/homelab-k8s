@@ -59,6 +59,9 @@ spec:
           volumeMounts:
             - name: config
               mountPath: /config
+            - name: oidc
+              mountPath: /etc/jellyfin-oidc
+              readOnly: true
             - name: library
               mountPath: /data/media
               readOnly: true
@@ -90,6 +93,13 @@ spec:
         - name: config
           persistentVolumeClaim:
             claimName: jellyfin-config
+        - name: oidc
+          secret:
+            secretName: jellyfin-oidc
+            defaultMode: 292 # 0444, readable after LinuxServer switches to UID 1000
+            items:
+              - key: client-secret
+                path: client-secret
         - name: library
           persistentVolumeClaim:
             claimName: jellyfin-library

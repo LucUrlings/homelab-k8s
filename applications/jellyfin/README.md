@@ -62,13 +62,83 @@ Sync the full application to publish the HTTPS route. Confirm the Gateway report
 
 ## Authentik sign-in
 
-The [native blueprint](../../infrastructure/configs/dashboard-access/) registers the confidential client. The Authentik application is open to authenticated users. Jellyfin controls account creation, library access and permissions. Keep the normal Jellyfin login visible.
+Use [aussierk's SSO-OIDC-Authentication v2.2.0.0](https://github.com/aussierk/jellyfin-plugin-oidc/releases/tag/v2.2.0.0)
+with Jellyfin 12.4. The plugin and account links live on `jellyfin-config`.
+Git manages the [Authentik registration](../../infrastructure/configs/dashboard-access/)
+and secret mount. Plugin installation and account linking are manual.
 
-1. In Dashboard → Plugins → Repositories add the [community Single Sign-On repository](https://raw.githubusercontent.com/lolerskatez/jellyfin-plugin-sso/main/manifest.json) by `lolerskatez`. Install **Single Sign-On** from the catalog (0.1.0.8 for Jellyfin 12.4). Restart the Jellyfin pod. The plugin and settings live on the private config volume.
-2. Before enabling the provider, require administrator approval for new users and set username conflicts to **Pending**. Leave administrator mappings and role sync off. Keep the existing Jellyfin permissions.
-3. Set the public base URL override to `https://jellyfin.lucurlings.nl`. Add the OIDC provider **Authentik** with slug `authentik`, issuer `https://auth.lucurlings.nl/application/o/jellyfin/`, scopes `openid profile email`, PKCE and `client_secret_post`. Copy the username and password from the **jellyfin-oidc** Login in the Aether vault into the client ID and secret fields. Test discovery. The strict callback is `https://jellyfin.lucurlings.nl/sso/callback/authentik`.
-4. **Before the first SSO login**, sign in at the public URL with the existing Jellyfin account. In that browser open [Link account](https://jellyfin.lucurlings.nl/sso/link) and authenticate with the intended Authentik account. Verify the link in **Links**, then test SSO in a private window. Do this for each existing user who wants SSO. A matching name or email alone does not link accounts.
-5. For new users, review default library, download and remote access permissions. Keep approval on to review first logins under **Pending**. To create standard profiles automatically on first login, enable auto-provisioning and turn off approval only when every Authentik user should receive those permissions. Keep collisions pending. This does not enable public registration in Authentik.
-6. After testing, to enforce passwords only for legacy users, enable the plugin's SSO-only policy for **auto-provisioned SSO users**, keep **Also block linked local users** and **Hide local login** off, and allowlist a tested local administrator for recovery. Linking alone keeps the existing password valid. New SSO users can authorize compatible TV apps with [Quick Connect](https://jellyfin.lucurlings.nl/sso/quickconnect).
+### Prepare and sync
 
-See the [plugin configuration and recovery options](https://github.com/lolerskatez/jellyfin-plugin-sso/blob/main/docs/configuration.md). To undo a link use the plugin's Links tab while signed in as an administrator. Keep the issuer, client ID and provider slug stable. Rotate the secret in 1Password and update the plugin when the worker receives the new secret.
+1. Test local administrator sign-in. Keep that session open during setup. If the previous
+   **Single Sign-On** plugin is installed, uninstall it and remove its **lolerskatez**
+   repository in Dashboard → Plugins. Restart the deployment and confirm both are gone
+   before mounting the OIDC secret. Keep the configuration claim and users.
+2. Under **Dashboard → Plugins → Repositories**, add the [stable manifest](https://raw.githubusercontent.com/aussierk/jellyfin-plugin-oidc/main/manifest.json).
+   In **Catalog → Authentication**, verify the owner, plugin name and release before
+   installing. Review other releases before upgrading.
+3. After merge, wait for the `onepassword` and `dashboard-access` applications to sync.
+   Confirm the existing provider in Authentik lists the exact authorization redirect
+   `https://jellyfin.lucurlings.nl/sso/OIDC/Callback/authentik`.
+   The [native blueprint](../../infrastructure/configs/dashboard-access/#operations) may take time to apply.
+   Keep the existing provider and client ID.
+4. Wait for the secret before manually syncing Jellyfin in Argo CD. Review the diff
+   and leave pruning off. The new volume triggers a single-pod restart and loads
+   the installed plugin. This briefly interrupts playback.
+
+```bash
+kubectl -n jellyfin wait --for=create externalsecret/jellyfin-oidc --timeout=5m
+kubectl -n jellyfin wait --for=condition=Ready externalsecret/jellyfin-oidc --timeout=5m
+```
+
+After the sync, check the file as the service user without printing its contents.
+
+```bash
+kubectl -n jellyfin rollout status deployment/jellyfin --timeout=5m
+kubectl -n jellyfin exec deploy/jellyfin -- s6-setuidgid abc sh -c \
+  'test -r /etc/jellyfin-oidc/client-secret && test -s /etc/jellyfin-oidc/client-secret' &&
+  echo "Jellyfin can read the OIDC secret"
+```
+
+### Configure in Jellyfin
+
+Open **Dashboard → Plugins → SSO-OIDC-Authentication**.
+Before enabling the provider, set **Server Base URL** to `https://jellyfin.lucurlings.nl`.
+Keep the password form visible. Leave automatic branding enabled to add a web login button.
+
+- In **General**, turn off **Auto-create users**, **Migrate local users to SSO** and
+  **Link existing users by verified email**.
+- Under **Role Mappings**, turn off **Manage user policy** to preserve existing
+  permissions, administrator status and library access. Save these settings.
+- Under **Providers**, add the provider below. Leave display name sync, profile image
+  sync and trusted email linking off. Use **Test Connection**, then save.
+
+| Field | Value |
+| --- | --- |
+| Provider ID | `authentik` |
+| Display name | Authentik |
+| Issuer URL | `https://auth.lucurlings.nl/application/o/jellyfin/` |
+| Client ID | Username from the existing `jellyfin-oidc` Login in the Aether vault |
+| Client Secret | Leave blank |
+| Client Secret File | `/etc/jellyfin-oidc/client-secret` |
+| Scopes | `openid profile email` |
+| Username Claim | `preferred_username` |
+| Role Claim Path | `groups` |
+
+### Link one account
+
+In [General → Link Existing Accounts](https://github.com/aussierk/jellyfin-plugin-oidc/blob/v2.2.0.0/CONFIGURATION.md#linking-an-existing-account),
+select the existing Jellyfin user and Authentik. Enter the exact **IdP username**
+sent by Authentik. Confirm ownership first, since the next sign-in with that username
+claims the pending link. Choose **Link Account** and immediately sign in with that
+identity from a fresh private browser window. Check the original profile, history,
+administrator permissions and user count. Test the password login separately.
+Other local accounts keep their existing sign-in.
+
+For later onboarding, review access and library defaults before allowing automatic
+creation. The Authentik application accepts regular users. With policy management
+off, new accounts inherit Jellyfin's defaults.
+
+To undo a link use **Remove Link** and revoke any unwanted sessions separately.
+To disable SSO, keep local sign-in working, disable the provider, remove the managed
+login button and save. Uninstall the plugin and remove its repository if retiring
+it. Restart the deployment. Keep both claims and the original accounts.
