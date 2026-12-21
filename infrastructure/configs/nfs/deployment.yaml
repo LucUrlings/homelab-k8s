@@ -26,7 +26,8 @@ spec:
       containers:
         - name: ganesha
           image: ghcr.io/kubernetes-sigs/nfs-ganesha:V6.5@sha256:9ac92d14019a82be4355bf7956fdc557db1219e95976d1174ef23a5f544c11e6
-          command: ["/bin/bash", "/config/start.sh"]
+          command: ["/usr/local/bin/ganesha.nfsd"]
+          args: ["-F", "-L", "STDOUT", "-f", "/config/ganesha.conf", "-p", "/run/ganesha.pid"]
           securityContext:
             runAsUser: 0
             allowPrivilegeEscalation: false
@@ -49,8 +50,10 @@ spec:
             limits:
               memory: 1Gi
           volumeMounts:
-            - name: storage
-              mountPath: /export
+            - name: library
+              mountPath: /export/library
+            - name: recovery
+              mountPath: /export/.ganesha
             - name: config
               mountPath: /config
               readOnly: true
@@ -59,9 +62,14 @@ spec:
             - name: tmp
               mountPath: /tmp
       volumes:
-        - name: storage
+        # These directories exist only on the prepared HDD.
+        - name: library
           hostPath:
-            path: /var/mnt/storage
+            path: /var/mnt/storage/library
+            type: Directory
+        - name: recovery
+          hostPath:
+            path: /var/mnt/storage/.ganesha
             type: Directory
         - name: config
           configMap:
