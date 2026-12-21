@@ -34,7 +34,8 @@ spec:
             readOnlyRootFilesystem: true
             capabilities:
               drop: ["ALL"]
-              add: ["CHOWN", "DAC_OVERRIDE", "DAC_READ_SEARCH", "FOWNER", "SETGID", "SETUID"]
+              # Ganesha needs SYS_RESOURCE for PR_SET_IO_FLUSHER when clients run on the NUC.
+              add: ["CHOWN", "DAC_OVERRIDE", "DAC_READ_SEARCH", "FOWNER", "SETGID", "SETUID", "SYS_RESOURCE"]
           ports:
             - name: nfs
               containerPort: 2049
