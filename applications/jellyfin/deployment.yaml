@@ -44,6 +44,10 @@ spec:
             - name: http
               containerPort: 8096
           env:
+            - name: JELLYFIN_LIBVA_DRIVER_NAME
+              value: iHD
+            - name: LIBVA_DRIVER_NAME
+              value: iHD
             - name: TZ
               value: Europe/Amsterdam
             - name: PUID
@@ -67,6 +71,7 @@ spec:
               ephemeral-storage: 2Gi
             limits:
               memory: 3Gi
+              gpu.intel.com/i915: "1"
           startupProbe:
             httpGet:
               path: /health
