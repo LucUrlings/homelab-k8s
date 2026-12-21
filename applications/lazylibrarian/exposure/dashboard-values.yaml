@@ -1,0 +1,6 @@
+dashboards:
+  lazylibrarian:
+    title: LazyLibrarian
+    namespace: lazylibrarian
+    service: lazylibrarian
+    port: 5299
