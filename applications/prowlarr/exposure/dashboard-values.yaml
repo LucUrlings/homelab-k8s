@@ -1,0 +1,6 @@
+dashboards:
+  prowlarr:
+    title: Prowlarr
+    namespace: prowlarr
+    service: prowlarr
+    port: 9696

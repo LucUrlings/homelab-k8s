@@ -1,0 +1,15 @@
+name: admin-prowlarr
+hostname: prowlarr.lucurlings.nl
+protocol: HTTPS
+port: 443
+tls:
+  mode: Terminate
+  certificateRefs:
+    - kind: Secret
+      name: wildcard-lucurlings-nl-tls
+allowedRoutes:
+  namespaces:
+    from: Selector
+    selector:
+      matchLabels:
+        kubernetes.io/metadata.name: authentik
