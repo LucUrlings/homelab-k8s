@@ -1,0 +1,25 @@
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
+  name: aether-postgres-umami
+  namespace: postgresql
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=confirm,Delete=confirm
+spec:
+  name: umami
+  owner: umami
+  cluster:
+    name: aether-postgres
+  ensure: present
+  databaseReclaimPolicy: retain
+  permissions:
+    connect:
+      - name: public
+        type: revoke
+      - name: umami
+        type: grant
+      - name: cnpg_metrics_exporter
+        type: grant
+  extensions:
+    - name: pgcrypto
+      ensure: present
