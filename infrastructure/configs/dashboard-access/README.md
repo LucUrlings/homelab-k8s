@@ -2,7 +2,7 @@
 
 [values.yaml](values.yaml) defines two sets of Authentik registrations.
 Each client has a confidential OIDC provider. Infrastructure dashboards
-require `authentik Admins`. Jellyfin accepts regular Authentik users.
+require `authentik Admins`. Jellyfin controls which Authentik identities can sign in.
 The worker reads two blueprints and their credentials from mounted
 Kubernetes volumes. External Secrets reads the credentials from the
 Aether vault.
@@ -28,13 +28,14 @@ Keep the signing key, subject mode, mappings and existing grants stable
 during adoption. Verify both logins in a private window with an admin
 session still available for recovery. See the [recovery steps](../../../docs/architecture-decisions.md#007--reverse-proxy-and-authentication).
 
-Jellyfin uses the authorization code grant and a strict callback.
-Create the `jellyfin-oidc` Login in the Aether vault before rollout.
-The Authentik worker mounts its credentials. Enter the same credentials
-in the [Jellyfin plugin](../../../applications/jellyfin/#authentik-sign-in).
-The `allowAllAuthenticated` option omits the admin group binding on this
-new client. Check bindings in Authentik when changing access later,
-since omitting an existing binding does not delete it.
+Jellyfin uses the authorization code grant and the strict callback
+`https://jellyfin.lucurlings.nl/sso/OIDC/Callback/authentik`.
+The Authentik worker reads both fields of the Aether vault's `jellyfin-oidc` Login.
+The [Jellyfin ExternalSecret](../../../clusters/aether/jellyfin-oidc.yaml) reads only
+its password. The [Jellyfin plugin](../../../applications/jellyfin/#authentik-sign-in)
+reads the password from a mounted file. Keep the provider ID `authentik` stable.
+The `allowAllAuthenticated` flag allows regular users to reach the provider.
+Jellyfin requires an explicit account link while automatic account creation is off.
 
 ## Envoy OIDC dashboards
 

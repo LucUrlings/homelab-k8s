@@ -38,6 +38,5 @@ nativeClients:
   jellyfin:
     title: Jellyfin
     launchPath: ""
-    callbackPath: /sso/callback/authentik
-    logoutPath: /web/index.html
+    callbackPath: /sso/OIDC/Callback/authentik
     allowAllAuthenticated: true

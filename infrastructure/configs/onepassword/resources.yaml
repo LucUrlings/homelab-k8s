@@ -13,6 +13,7 @@ spec:
         - postgresql
         - authentik
         - argocd
+        - jellyfin
   provider:
     onepasswordSDK:
       vault: Aether
