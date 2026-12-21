@@ -22,13 +22,22 @@ dashboards:
     service: monitoring-alertmanager
     port: 9093
 
-# These services handle OIDC themselves. Keep their existing routes and client IDs.
+# Jellyfin handles its own permissions. The other native clients remain admin-only.
+# Only the two adopted registrations retain their original OAuth grants.
 nativeClients:
   grafana:
+    preserveLegacyGrants: true
     title: Grafana
     launchPath: ""
     callbackPath: /login/generic_oauth
   argocd:
+    preserveLegacyGrants: true
     title: Argo CD
     launchPath: /auth/login
     callbackPath: /auth/callback
+  jellyfin:
+    title: Jellyfin
+    launchPath: ""
+    callbackPath: /sso/callback/authentik
+    logoutPath: /web/index.html
+    allowAllAuthenticated: true
