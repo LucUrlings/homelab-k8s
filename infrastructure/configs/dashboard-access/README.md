@@ -1,14 +1,15 @@
 # Infrastructure dashboard access
 
 [values.yaml](values.yaml) defines two sets of Authentik registrations.
-Each has a confidential OIDC provider and an `authentik Admins` binding.
+Each client has a confidential OIDC provider. Infrastructure dashboards
+require `authentik Admins`. Jellyfin accepts regular Authentik users.
 The worker reads two blueprints and their credentials from mounted
 Kubernetes volumes. External Secrets reads the credentials from the
 Aether vault.
 
 | Clients | Blueprint | Where login is handled |
 | --- | --- | --- |
-| Grafana and Argo CD | `native-oidc` | Each application's existing OIDC integration |
+| Grafana, Argo CD and Jellyfin | `native-oidc` | Each application's existing OIDC integration |
 | Longhorn, Hubble, Prometheus and Alertmanager | `dashboard-oidc` | Envoy on each dashboard route |
 
 ## Native OIDC applications
@@ -26,6 +27,14 @@ launches at its root and receives the callback at `/login/generic_oauth`.
 Keep the signing key, subject mode, mappings and existing grants stable
 during adoption. Verify both logins in a private window with an admin
 session still available for recovery. See the [recovery steps](../../../docs/architecture-decisions.md#007--reverse-proxy-and-authentication).
+
+Jellyfin uses the authorization code grant and a strict callback.
+Create the `jellyfin-oidc` Login in the Aether vault before rollout.
+The Authentik worker mounts its credentials. Enter the same credentials
+in the [Jellyfin plugin](../../../applications/jellyfin/#authentik-sign-in).
+The `allowAllAuthenticated` option omits the admin group binding on this
+new client. Check bindings in Authentik when changing access later,
+since omitting an existing binding does not delete it.
 
 ## Envoy OIDC dashboards
 
