@@ -1,5 +1,4 @@
-# Set the real NFS endpoint and export path before the first sync.
-# Static binding only. The server controls free space on the shared disk.
+# Bind the existing media directory on the NUC. Capacity is for binding only.
 apiVersion: v1
 kind: PersistentVolume
 metadata:
@@ -10,20 +9,22 @@ spec:
   capacity:
     storage: 1Ti
   accessModes:
-    - ReadOnlyMany
+    - ReadWriteOnce
   persistentVolumeReclaimPolicy: Retain
   storageClassName: ''
-  mountOptions:
-    - nfsvers=4.1
-    - hard
-    - proto=tcp
   claimRef:
     name: jellyfin-library
     namespace: jellyfin
-  nfs:
-    server: nfs.aether.invalid
-    path: /library/media
-    readOnly: true
+  local:
+    path: /var/mnt/storage/library/media
+  nodeAffinity:
+    required:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - key: kubernetes.io/hostname
+              operator: In
+              values:
+                - aether-02
 ---
 apiVersion: v1
 kind: PersistentVolumeClaim
@@ -36,7 +37,7 @@ spec:
   storageClassName: ''
   volumeName: jellyfin-library
   accessModes:
-    - ReadOnlyMany
+    - ReadWriteOnce
   resources:
     requests:
       storage: 1Ti

@@ -15,6 +15,9 @@ spec:
       labels:
         app.kubernetes.io/name: jellyfin
     spec:
+      # The media HDD and Intel Quick Sync device are attached to this NUC.
+      nodeSelector:
+        kubernetes.io/hostname: aether-02
       automountServiceAccountToken: false
       enableServiceLinks: false
       terminationGracePeriodSeconds: 60

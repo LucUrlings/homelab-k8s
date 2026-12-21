@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run after the NFS service is ready. Exercise SABnzbd, Radarr and Jellyfin mount paths.
+# Run after the NFS service is ready. Check NFS writes and imports on the Ryzen, then verify the NUC can also mount the share.
 set -euo pipefail
 
 server=$(kubectl -n nfs get service nfs -o jsonpath='{.spec.clusterIP}')
@@ -116,4 +116,4 @@ kubectl -n nfs exec "$writer" -- sh -ec '
   test "$(cat "$path")" = "$1" && rm "$path"
 ' sh "$id"
 marker=no
-echo "Verified HDD downloads, Ryzen import and read-only playback access from the NUC."
+echo "Verified HDD downloads, Ryzen import and read-only NFS access from the NUC."

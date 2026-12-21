@@ -2,25 +2,35 @@
 
 One writer with a `Recreate` rollout. Internal address `http://jellyfin.jellyfin.svc.cluster.local:8096`. The image digest is a review candidate. Match it to the original build before opening an existing database, especially if the tag is `latest`.
 
-## Shared library
+## Local media library
 
-Before first sync replace `nfs.aether.invalid` and confirm the NFSv4.1 path `/library/media` in `library.yaml`. Use an address resolvable by both Talos hosts. The proposed export `/library` maps to a dedicated media and downloads tree on the storage host. It must exclude Watchtower, Time Machine, credentials and unrelated folders. This draft never prepares or formats a drive.
+Jellyfin runs on `aether-02` alongside the USB HDD and Intel GPU. The local PV maps the existing XFS directory `/var/mnt/storage/library/media` to `/data/media` without going through NFS. The importers write to this same tree over NFS. Jellyfin can read existing media while Ganesha is down. Loss of the NUC or disk interrupts playback.
 
-Restrict the export to trusted nodes, keep root squashing and verify each mount from both nodes with UID and GID 1000. Prepare all directories in advance. The 1 TiB static binding value is bookkeeping for Kubernetes. Actual capacity is shared and controlled on the server. Losing the server interrupts access on every node.
+The PV and PVC use `ReadWriteOnce` for single-node binding. The pod sets `readOnly: true` on both the claim reference and the container mount. Keep the claim pre-bound with an empty storage class and `Retain`. The 1 TiB binding value neither allocates space nor enforces a quota.
 
-| NFS directory | Container path | Access |
-| --- | --- | --- |
-| `/library/media` | `/data/media` | Read only |
+Before syncing, verify that the media HDD is mounted and the directory exists. Never create a substitute on the SSD.
+
+```bash
+talosctl -n 192.168.1.126 mounts | grep '/var/mnt/storage$'
+talosctl -n 192.168.1.126 ls /var/mnt/storage/library/media
+```
 
 ## Restore and start
 
-1. Check the image and storage, then manually sync the Argo CD application with the deployment at zero. Verify the `jellyfin-config` Longhorn claim (16Gi) is bound.
+1. Check the image and storage, then manually sync the Argo CD application with the deployment at zero. Verify both claims are bound. The 16 GiB `jellyfin-config` claim uses Longhorn. The `jellyfin-library` claim uses the pre-bound local PV.
 2. With the old app stopped, copy the contents of `appdata/jellyfin/` into the root of that claim. Keep the original archive intact, include hidden files and any SQLite WAL and SHM files, and verify the copy. The pod mounts this at `/config`. The LinuxServer entrypoint starts as root and drops to UID and GID 1000. Verify ownership and initialization under the baseline policy.
 3. After the restore, change `replicas` to one in Git and sync. Use `kubectl -n jellyfin port-forward svc/jellyfin 18080:8096` to test locally. Keep credentials and recovered config outside Git.
 
-Restore the full configuration including users, watch state, metadata, plugins and SQLite sidecars. Keep the existing `/data/media` paths. Confirm the library is present before letting a scan run. The media export is read-only, so move metadata writes to the config volume. Set the transcode path to `/cache/transcodes` and test direct play first.
+Restore the full configuration including users, watch state, metadata, plugins and SQLite sidecars. Keep the existing `/data/media` paths. Confirm the library is present before letting a scan run. Keep metadata writes on the config volume. Set the transcode path to `/cache/transcodes`, a 16 GiB disk-backed `emptyDir` on the NUC SSD. Test direct play first.
 
-The base deployment uses software decoding. Disable any restored hardware acceleration settings until the Intel GPU is advertised. For Quick Sync, check that a node reports `gpu.intel.com/i915`, merge `hardware/quick-sync.yaml` into the Deployment as a strategic merge patch and inspect access to the render device inside the pod. Verify the actual render group and iHD support before enabling QSV. The old Docker group number and OpenCL mod are machine specific. This option restricts scheduling to GPU nodes. Check CPU use, subtitles and hardware transcoding with a real client.
+Once running, verify the pod is on `aether-02` and its media mount reports `xfs ro`.
+
+```bash
+kubectl -n jellyfin get pods -o wide
+kubectl -n jellyfin exec deployment/jellyfin -- grep ' /data/media xfs ro,' /proc/mounts
+```
+
+The base deployment uses software decoding. Disable any restored hardware acceleration settings until the Intel GPU is advertised. For Quick Sync, check that `aether-02` reports `gpu.intel.com/i915`, merge `hardware/quick-sync.yaml` into the Deployment as a strategic merge patch and inspect access to the render device inside the pod. Verify the actual render group and iHD support before enabling QSV. The old Docker group number and OpenCL mod are machine specific. Check CPU use, subtitles and hardware transcoding with a real client.
 
 To roll back, close any active route and stop the new writer. Recover a clean pre-migration copy before restarting an older release. Keep all claims.
 
