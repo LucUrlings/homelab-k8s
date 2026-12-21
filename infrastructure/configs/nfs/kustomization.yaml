@@ -9,4 +9,3 @@ configMapGenerator:
   - name: ganesha-config
     files:
       - ganesha.conf
-      - start.sh

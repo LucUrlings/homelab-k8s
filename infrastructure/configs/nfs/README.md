@@ -15,9 +15,29 @@ SABnzbd writes directly to the HDD. Set `download_dir` to `/data/usenet/incomple
 
 Use a single mount for each importer so moves between downloads and media stay on one filesystem. Give the apps UID and GID 1000. All client identities including root map to this account. The share trusts cluster nodes. Cilium limits incoming connections to node identities. Restrict permission to create pods with arbitrary NFS mounts. A read-only client mount protects against accidental writes by that app.
 
+## Disk preparation
+
+Prepare these directories once on the verified XFS disk on `aether-02`.
+Keep them on the HDD so an empty mount point cannot serve as the export.
+
+| Directory under `/var/mnt/storage` | Owner | Mode | Purpose |
+| --- | --- | --- | --- |
+| `library` | `1000:1000` | `0770` | Media and downloads |
+| `.ganesha` | `0:0` | `0700` | Private NFSv4 recovery state |
+
+Under `library`, give the same media ownership and permissions to the subdirectories.
+
+- `media/{movies,tv,books,audiobooks}`
+- `usenet/incomplete` and `usenet/complete/{audio,books}`
+- `torrents/complete`
+
+Kubernetes requires both host directories to exist before Ganesha starts.
+This checks directory presence only. If either is missing, verify `u-storage`
+and its mount with Talos before creating anything. Never create these paths
+on the underlying SSD.
+
 ## Operations
 
 - Keep this namespace dedicated to Ganesha. Pod Security permits the host directory and the VFS file-handle capability. The container runs with selected capabilities and without a service account token.
-- The startup script checks for the root of the XFS partition labeled `u-storage` and at least 19 TiB of capacity before writing. It creates missing folders and keeps recovery data outside the export. If the check fails, inspect the Talos mount and server logs. Never create a substitute directory on the SSD.
 - Losing the NUC or disk interrupts media access on every node. Hard mounts can block until recovery. Stop media clients before planned NUC maintenance. A single shared disk provides no replication.
 - After Argo CD syncs, run `kubectl -n nfs rollout status deployment/nfs` and check `kubectl -n nfs get pods,service -o wide`. Run `bash infrastructure/tests/nfs.sh` to test a write and rename from the Ryzen and a read-only mount from the NUC before starting any applications.
