@@ -1,0 +1,80 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: rclone
+  namespace: rclone
+spec:
+  schedule: 0 3 * * *
+  timeZone: Europe/Amsterdam
+  suspend: true
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 1800
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 14400
+      template:
+        spec:
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            fsGroup: 1000
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: rclone
+              image: docker.io/rclone/rclone:1.76.1@sha256:62dae32d3bf7a5d665b6bdb184ae8a154f94a4ef3481de0172d9f25768166134
+              imagePullPolicy: IfNotPresent
+              command:
+                - /bin/sh
+                - -ec
+              args:
+                - 'umask 077
+
+                  cp /credentials/rclone.conf /runtime/rclone.conf
+
+                  exec rclone copy /exports "$DESTINATION" --config /runtime/rclone.conf --immutable --exclude "/.git/**" --log-level NOTICE'
+              env:
+                - name: DESTINATION
+                  value: google-drive:homelab-exports
+                - name: HOME
+                  value: /runtime
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop:
+                    - ALL
+                readOnlyRootFilesystem: true
+              volumeMounts:
+                - name: exports
+                  mountPath: /exports
+                  readOnly: true
+                - name: config
+                  mountPath: /credentials
+                  readOnly: true
+                - name: runtime
+                  mountPath: /runtime
+              resources:
+                requests:
+                  cpu: 25m
+                  memory: 64Mi
+                limits:
+                  memory: 512Mi
+          volumes:
+            - name: exports
+              persistentVolumeClaim:
+                claimName: rclone-exports
+            - name: config
+              secret:
+                secretName: rclone
+                defaultMode: 288
+            - name: runtime
+              emptyDir:
+                medium: Memory
+                sizeLimit: 16Mi
