@@ -15,9 +15,26 @@ while read -r id parent dev root target fields; do
   fi
 done < /proc/self/mountinfo
 [[ "$device" =~ ^[0-9]+:[0-9]+$ ]] || fail "expected an XFS filesystem root at /export"
-events="/sys/dev/block/$device/uevent"
-[[ -r "$events" ]] || fail "cannot identify $device"
-[[ $'\n'$(<"$events")$'\n' == *$'\nPARTNAME=u-storage\n'* ]] || fail "expected partition u-storage"
+# Linux can omit PARTNAME for a partition added while the node is running.
+# Follow the mounted device to its parent disk and match the Talos selector.
+part=$(cd -P "/sys/dev/block/$device" && pwd -P) || fail "cannot resolve $device"
+[[ -r "$part/uevent" ]] || fail "cannot read partition details for $device"
+number=
+label=
+while IFS='=' read -r key value; do
+  case "$key" in
+    PARTN) number=$value ;;
+    PARTNAME) label=$value ;;
+  esac
+done < "$part/uevent"
+[[ "$number" == 1 ]] || fail "expected partition 1 on the media disk"
+[[ -z "$label" || "$label" == u-storage ]] || fail "unexpected partition label: $label"
+
+# The USB bridge pads the WWID, so match the same substring as Talos.
+id_file="${part%/*}/device/wwid"
+[[ -r "$id_file" ]] || fail "cannot read parent WWID for $device"
+IFS= read -r wwid < "$id_file" || [[ -n "$wwid" ]] || fail "empty disk WWID"
+[[ "$wwid" == *000000004BA8* ]] || fail "wrong disk WWID for $device"
 read -r blocks bytes < <(stat -f -c '%b %S' /export)
 (( blocks * bytes >= 19 * 1024**4 )) || fail "volume smaller than 19 TiB"
 

@@ -18,6 +18,6 @@ Use a single mount for each importer so moves between downloads and media stay o
 ## Operations
 
 - Keep this namespace dedicated to Ganesha. Pod Security permits the host directory and the VFS file-handle capability. The container runs with selected capabilities and without a service account token.
-- The startup script checks for the root of the XFS partition labeled `u-storage` and at least 19 TiB of capacity before writing. It creates missing folders and keeps recovery data outside the export. If the check fails, inspect the Talos mount and server logs. Never create a substitute directory on the SSD.
+- The startup script requires an XFS root mount of at least 19 TiB on partition 1 of the USB disk whose WWID contains `000000004BA8`. Linux can omit the partition label after live provisioning. If present, the label must be `u-storage`. It creates missing folders and keeps recovery data outside the export. If the check fails, inspect the Talos mount and server logs. Never create a substitute directory on the SSD.
 - Losing the NUC or disk interrupts media access on every node. Hard mounts can block until recovery. Stop media clients before planned NUC maintenance. A single shared disk provides no replication.
 - After Argo CD syncs, run `kubectl -n nfs rollout status deployment/nfs` and check `kubectl -n nfs get pods,service -o wide`. Run `bash infrastructure/tests/nfs.sh` to test a write and rename from the Ryzen and a read-only mount from the NUC before starting any applications.
