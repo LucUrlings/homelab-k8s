@@ -1,0 +1,109 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: timemachine
+  namespace: timemachine
+spec:
+  replicas: 0
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: timemachine
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: timemachine
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsUser: 0
+        runAsGroup: 0
+        runAsNonRoot: false
+        seccompProfile:
+          type: RuntimeDefault
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: timemachine
+        - name: scratch
+          emptyDir:
+            sizeLimit: 64Mi
+            medium: Memory
+      terminationGracePeriodSeconds: 90
+      containers:
+        - name: timemachine
+          image: mbentley/timemachine:latest@sha256:ca24dbe4d8ce744f5220738854be90a869e44a64feb47230d9cdb65a9ab7159a
+          imagePullPolicy: Always
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: false
+            capabilities:
+              drop:
+                - ALL
+              add:
+                - CHOWN
+                - DAC_OVERRIDE
+                - FOWNER
+                - SETGID
+                - SETUID
+                - NET_BIND_SERVICE
+                - KILL
+                - SYS_CHROOT
+                - SETPCAP
+          ports:
+            - name: smb
+              containerPort: 445
+              protocol: TCP
+          env:
+            - name: TM_UID
+              value: "1000"
+            - name: TM_GID
+              value: "1000"
+            - name: SET_PERMISSIONS
+              value: "false"
+            - name: SHARE_NAME
+              value: TimeMachine
+            - name: SHARE_PATH
+              value: /opt/timemachine
+            - name: VOLUME_SIZE_LIMIT
+              value: "1000000000000"
+            - name: TM_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: timemachine
+                  key: TM_USERNAME
+            - name: TM_GROUPNAME
+              valueFrom:
+                secretKeyRef:
+                  name: timemachine
+                  key: TM_GROUPNAME
+            - name: PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: timemachine
+                  key: PASSWORD
+          volumeMounts:
+            - name: data
+              mountPath: /opt/timemachine
+            - name: scratch
+              mountPath: /run/samba
+          startupProbe:
+            tcpSocket:
+              port: smb
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 30
+          readinessProbe:
+            tcpSocket:
+              port: smb
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 768Mi
