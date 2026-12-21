@@ -1,0 +1,165 @@
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: aveon-redis
+  namespace: aveon
+spec:
+  refreshInterval: 12h
+  secretStoreRef:
+    name: onepassword
+    kind: ClusterSecretStore
+  target:
+    name: aveon-redis
+    creationPolicy: Owner
+    deletionPolicy: Retain
+    template:
+      engineVersion: v2
+      type: Opaque
+      data:
+        password: '{{ .password }}'
+        redis.conf: |
+          appendonly yes
+          dir /data
+          requirepass {{ .password }}
+  data:
+    - secretKey: password
+      remoteRef:
+        key: aveon/redisPassword
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: aveon-redis
+  namespace: aveon
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=confirm,Delete=confirm
+spec:
+  storageClassName: longhorn
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: aveon-redis
+  namespace: aveon
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: aveon-redis
+  ports:
+    - name: redis
+      port: 6379
+      targetPort: redis
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: aveon-redis
+  namespace: aveon
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: aveon-redis
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: aveon
+      ports:
+        - protocol: TCP
+          port: 6379
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: aveon-redis
+  namespace: aveon
+spec:
+  replicas: 0
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: aveon-redis
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: aveon-redis
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: aveon-redis
+          image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          ports:
+            - name: redis
+              containerPort: 6379
+          env:
+            - name: REDISCLI_AUTH
+              valueFrom:
+                secretKeyRef:
+                  name: aveon-redis
+                  key: password
+          resources:
+            requests:
+              cpu: 25m
+              memory: 64Mi
+            limits:
+              memory: 768Mi
+          startupProbe:
+            exec:
+              command:
+                - sh
+                - -ec
+                - test "$(redis-cli ping)" = PONG
+            periodSeconds: 5
+            timeoutSeconds: 4
+            failureThreshold: 60
+          readinessProbe:
+            exec:
+              command:
+                - sh
+                - -ec
+                - test "$(redis-cli ping)" = PONG
+            periodSeconds: 10
+            timeoutSeconds: 4
+            failureThreshold: 3
+          args:
+            - redis-server
+            - /etc/redis/redis.conf
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: config
+              mountPath: /etc/redis
+              readOnly: true
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: aveon-redis
+        - name: config
+          secret:
+            secretName: aveon-redis
+            defaultMode: 288
+            items:
+              - key: redis.conf
+                path: redis.conf
