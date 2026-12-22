@@ -95,6 +95,7 @@ spec:
               - name: dashboard-defaults
                 mountPath: /opt/dashboard-defaults
                 readOnly: true
+            ignoreAlreadyProcessed: true
         extraVolumes:
           - name: dashboard-defaults
             configMap:
