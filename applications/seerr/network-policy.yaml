@@ -1,0 +1,28 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: seerr
+  namespace: seerr
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: seerr
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: envoy-gateway-system
+          podSelector:
+            matchLabels:
+              gateway.lucurlings.nl/proxy: envoy
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: gatus
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: wizarr
+      ports:
+        - protocol: TCP
+          port: 5055
