@@ -1,0 +1,14 @@
+apiVersion: v1alpha1
+kind: UserVolumeConfig
+name: storage
+volumeType: partition
+provisioning:
+  diskSelector:
+    match: >-
+      !system_disk &&
+      disk.transport == "usb" &&
+      disk.wwid.contains("000000004BA8")
+  minSize: 19TiB
+  grow: true
+filesystem:
+  type: xfs

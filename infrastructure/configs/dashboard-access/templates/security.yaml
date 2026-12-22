@@ -28,10 +28,11 @@ spec:
     logoutPath: /oauth2/logout
     postLogoutRedirect:
       disabled: true
-    scopes: [openid, profile]
+    scopes: [openid, profile, offline_access]
     cookieConfig:
       sameSite: Lax
-    refreshToken: false
+    refreshToken: true
+    defaultRefreshTokenTTL: {{ mul $.Values.sessionDays 24 }}h
     passThroughAuthHeader: false
     forwardAccessToken: false
     forwardIDToken:

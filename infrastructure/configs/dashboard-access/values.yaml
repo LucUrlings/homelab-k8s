@@ -1,5 +1,13 @@
 domain: lucurlings.nl
 adminGroup: authentik Admins
+
+# Reuse a listed login stage in new flows. Absent stages are skipped.
+sessionDays: 7
+loginStages:
+  - "default-authentication-login"
+  - "default-source-authentication-login"
+  - "default-source-enrollment-login"
+
 dashboards:
   longhorn:
     title: Longhorn
@@ -21,14 +29,53 @@ dashboards:
     namespace: monitoring
     service: monitoring-alertmanager
     port: 9093
+  sonarr:
+    title: Sonarr
+    namespace: sonarr
+    service: sonarr
+    port: 8989
+  radarr:
+    title: Radarr
+    namespace: radarr
+    service: radarr
+    port: 7878
+  prowlarr:
+    title: Prowlarr
+    namespace: prowlarr
+    service: prowlarr
+    port: 9696
+  sabnzbd:
+    title: SABnzbd
+    namespace: sabnzbd
+    service: sabnzbd
+    port: 8080
 
-# These services handle OIDC themselves. Keep their existing routes and client IDs.
+# Jellyfin handles its own permissions. The other native clients remain admin-only.
+# Only the two adopted registrations retain their original OAuth grants.
 nativeClients:
   grafana:
+    preserveLegacyGrants: true
     title: Grafana
     launchPath: ""
     callbackPath: /login/generic_oauth
   argocd:
+    preserveLegacyGrants: true
     title: Argo CD
     launchPath: /auth/login
     callbackPath: /auth/callback
+  jellyfin:
+    # The plugin exchanges a login for a Jellyfin session.
+    refreshTokens: false
+    title: Jellyfin
+    launchPath: ""
+    callbackPath: /sso/OIDC/Callback/authentik
+    allowAllAuthenticated: true
+
+# HTTPRoutes exempt from Envoy OIDC. Dashboard routes never belong here.
+directRoutes:
+  - {namespace: networking, name: redirect-to-https}
+  - {namespace: lucurlings-nl, name: lucurlings-nl}
+  - {namespace: authentik, name: authentik}
+  - {namespace: argocd, name: argocd}
+  - {namespace: grafana, name: grafana}
+  - {namespace: jellyfin, name: jellyfin}

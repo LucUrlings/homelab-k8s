@@ -1,0 +1,43 @@
+# Bind the existing media directory on the NUC. Capacity is for binding only.
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: jellyfin-library
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=confirm,Delete=confirm
+spec:
+  capacity:
+    storage: 1Ti
+  accessModes:
+    - ReadWriteOnce
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ''
+  claimRef:
+    name: jellyfin-library
+    namespace: jellyfin
+  local:
+    path: /var/mnt/storage/library/media
+  nodeAffinity:
+    required:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - key: kubernetes.io/hostname
+              operator: In
+              values:
+                - aether-02
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: jellyfin-library
+  namespace: jellyfin
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=confirm,Delete=confirm
+spec:
+  storageClassName: ''
+  volumeName: jellyfin-library
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Ti

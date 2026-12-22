@@ -1,15 +1,16 @@
 # Infrastructure dashboard access
 
 [values.yaml](values.yaml) defines two sets of Authentik registrations.
-Each has a confidential OIDC provider and an `authentik Admins` binding.
+Each client has a confidential OIDC provider. Infrastructure dashboards
+require `authentik Admins`. Jellyfin controls which Authentik identities can sign in.
 The worker reads two blueprints and their credentials from mounted
 Kubernetes volumes. External Secrets reads the credentials from the
 Aether vault.
 
 | Clients | Blueprint | Where login is handled |
 | --- | --- | --- |
-| Grafana and Argo CD | `native-oidc` | Each application's existing OIDC integration |
-| Longhorn, Hubble, Prometheus and Alertmanager | `dashboard-oidc` | Envoy on each dashboard route |
+| Grafana, Argo CD and Jellyfin | `native-oidc` | Each application's existing OIDC integration |
+| Longhorn, Hubble, Prometheus, Alertmanager, Sonarr, Radarr, Prowlarr and SABnzbd | `dashboard-oidc` | Envoy on each dashboard route |
 
 ## Native OIDC applications
 
@@ -27,22 +28,52 @@ Keep the signing key, subject mode, mappings and existing grants stable
 during adoption. Verify both logins in a private window with an admin
 session still available for recovery. See the [recovery steps](../../../docs/architecture-decisions.md#007--reverse-proxy-and-authentication).
 
+Jellyfin uses the authorization code grant and the strict callback
+`https://jellyfin.lucurlings.nl/sso/OIDC/Callback/authentik`.
+The Authentik worker reads both fields of the Aether vault's `jellyfin-oidc` Login.
+The [Jellyfin ExternalSecret](../../../clusters/aether/jellyfin-oidc.yaml) reads only
+its password. The [Jellyfin plugin](../../../applications/jellyfin/#authentik-sign-in)
+reads the password from a mounted file. Keep the provider ID `authentik` stable.
+The `allowAllAuthenticated` flag allows regular users to reach the provider.
+Jellyfin requires an explicit account link while automatic account creation is off.
+
 ## Envoy OIDC dashboards
 
 Only the members of `authentik Admins` may use these routes. Envoy
 checks the issuer, audience, signature and group on the ID token.
-The listener denies requests if the route policy is missing. Each
+The Gateway denies requests if the route policy is missing. Each
 ReferenceGrant names one Service and permits references from HTTPRoutes
 in the authentik namespace. Only trusted administrators should manage
 routes in that namespace. Internal service traffic and Kubernetes
 port-forwarding bypass browser authentication.
 
-The gateway application creates the HTTPS listeners independently.
-In dashboard-access, Argo CD waits for the listener deny policy in
-wave `-1` before publishing routes. Each route and its OIDC policy
-sync together in wave `0` because Envoy needs the route to report
-policy health. The listener policy denies access while the route
-has no policy.
+## Shared HTTPS listener
+
+The [Gateway](../gateway/gateway.yaml) exposes one HTTPS listener with the
+existing apex and wildcard certificate. Port 80 still redirects to HTTPS.
+Envoy negotiates HTTP/2 or HTTP/1.1 over TCP 443. The
+[client policy](../gateway/client-traffic-policy.yaml) adds HTTP/3 over
+UDP 443 on the same Service. Forward both protocols to 192.168.1.241.
+Keep TCP available for clients and networks without QUIC.
+
+The namespace label `gateway.lucurlings.nl/allow: "true"` permits HTTPS
+route attachment. The admission policy reserves dashboard hostnames for
+the Authentik namespace. Other namespaces must specify exact hosts on
+this listener. Admission only checks new or updated routes. Check for
+existing conflicting routes before publishing another dashboard.
+
+The HTTPRoute policy takes precedence over the Gateway policy.
+`dashboard-deny` is the fallback on both ports. Only list an HTTPRoute
+under `directRoutes` when it deliberately handles its own sign-in, serves
+public content or redirects HTTP. A direct policy allows requests through
+Envoy without its OIDC check. Never reuse that route name for a protected
+service. Remove obsolete direct entries when deleting their routes.
+
+In dashboard-access, waves -4 and -3 install the admission policy and
+binding. Wave -2 adds direct exceptions before wave -1 expands the deny
+policy. Wave 0 attaches dashboard routes and their OIDC policies. The
+gateway app syncs separately. During a listener migration expect possible
+brief 404s or 403s until both apps settle. Keep kubectl available for recovery.
 
 ## Add an Envoy dashboard
 
@@ -52,14 +83,40 @@ has no policy.
 2. Create a Login in the Aether vault titled `aether-<slug>-oidc` with
    that client ID as username and a generated password. Add its Secret
    name to `blueprints.secrets` in [the Authentik application](../../../clusters/aether/authentik.yaml).
-3. Add the exact hostname listener `admin-<slug>` in
-   [the gateway configuration](../gateway/). Add the dashboard to
-   the values here. The chart adds its listener to the deny policy.
-   Keep service references limited to the UI port.
+3. Add the dashboard to `dashboards` in [values.yaml](values.yaml).
+   The chart generates its exact hostname, HTTPRoute, policy and grant.
+   Keep service references limited to the UI port. Reuse the HTTPS listener.
 4. Render with `helm template dashboard-access . -n authentik`. Check
    that anonymous access redirects to Authentik, a regular user is
    denied and an administrator reaches the intended dashboard. Check
    API paths as well as the home page.
+
+## Session defaults
+
+Authentik applies `sessionDays` to new browser logins through the User
+Login stages listed in `loginStages`. Reuse an existing stage in new flows
+or add the stage name to the list. Missing stages are skipped. The
+remember-me option adds no extra time. Network bindings and MFA stay
+unchanged. A seven-day session can persist after the browser is closed.
+
+Envoy dashboards, Grafana and Argo CD request `offline_access` and renew
+short-lived tokens as needed. Authentik rotates the refresh token on
+use, renewing its seven-day validity. A refresh token may outlive the
+Authentik browser session. When revoking access, revoke the application's
+refresh tokens too. Argo CD and Grafana also cap their own sessions at
+seven days from login. Keep the limits in [Argo CD](../../../clusters/aether/argocd.yaml)
+and [Grafana](../../../clusters/aether/grafana.yaml) aligned with this default.
+
+Jellyfin uses the same Authentik browser session at sign-in. Its plugin
+creates a separate Jellyfin session and needs no offline access.
+On iPhone, choose Quick Connect in Jellyfin Mobile, open the
+[device authorization page](https://jellyfin.lucurlings.nl/sso/OIDC/QuickConnect/authentik)
+in Safari and enter the code shown on your own device.
+
+After both blueprints apply, use a fresh browser session to sign in.
+Check an authenticated action in Argo CD and Grafana after six minutes
+and in SABnzbd after 16 minutes. Verify that a signed-out visitor must
+authenticate and a regular user is denied access to admin dashboards.
 
 ## Operations
 
@@ -78,5 +135,5 @@ reloads its environment. Verify a new login in a private window.
 
 To take a dashboard offline, remove its HTTPRoute and ReferenceGrant
 in Git first. Verify access is closed before removing its policy,
-listener, group binding or client. Removing a blueprint entry does
+group binding or client. Removing a blueprint entry does
 not by itself remove an existing Authentik application.

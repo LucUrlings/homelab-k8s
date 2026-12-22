@@ -1,0 +1,116 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sabnzbd
+  namespace: sabnzbd
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: sabnzbd
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: sabnzbd
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: aether-02
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 60
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: check-restore
+          image: busybox:1.38
+          command:
+            - sh
+            - -ec
+            - |
+              test -s /config/sabnzbd.ini
+              grep -Eq ' /library/usenet /data/usenet rw(,| ).*- xfs [^ ]+ rw(,|$)' /proc/self/mountinfo || {
+                echo "Expected a writable XFS mount of /library/usenet at /data/usenet" >&2
+                exit 1
+              }
+              for dir in /data/usenet/incomplete /data/usenet/complete; do
+                if ! (test -d "$dir" && test -r "$dir" && test -w "$dir" && test -x "$dir"); then
+                  echo "Cannot access $dir as the app user" >&2
+                  exit 1
+                fi
+              done
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: config
+              mountPath: /config
+              readOnly: true
+            - name: library
+              mountPath: /data/usenet
+      containers:
+        - name: sabnzbd
+          image: ghcr.io/linuxserver/sabnzbd:5.1.3-ls285@sha256:b41d0e9402e150fe9f913cb5a69888655df6722444a4dd9fbfe44f60c24db077
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+              add:
+                - CHOWN
+                - DAC_OVERRIDE
+                - FOWNER
+                - SETGID
+                - SETUID
+                - KILL
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: TZ
+              value: Europe/Amsterdam
+            - name: PUID
+              value: '1000'
+            - name: PGID
+              value: '1000'
+            - name: UMASK
+              value: '002'
+          volumeMounts:
+            - name: config
+              mountPath: /config
+            - name: library
+              mountPath: /data/usenet
+          resources:
+            requests:
+              cpu: 50m
+              memory: 2Gi
+              ephemeral-storage: 2Gi
+            limits:
+              memory: 3Gi
+          startupProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 120
+          readinessProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+      volumes:
+        - name: config
+          persistentVolumeClaim:
+            claimName: sabnzbd-config
+        - name: library
+          persistentVolumeClaim:
+            claimName: sabnzbd-library-local

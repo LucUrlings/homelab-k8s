@@ -35,12 +35,14 @@ spec:
           cm:
             admin.enabled: false
             users.anonymous.enabled: false
+            users.session.duration: 168h
             oidc.config: |
               name: Authentik
               issuer: https://auth.lucurlings.nl/application/o/argocd/
               clientID: $argocd-oidc:client-id
               clientSecret: $argocd-oidc:client-secret
-              requestedScopes: ["openid", "profile", "email"]
+              requestedScopes: ["openid", "profile", "email", "offline_access"]
+              refreshTokenThreshold: 30s
           params:
             server.insecure: true
           rbac:

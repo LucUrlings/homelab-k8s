@@ -106,3 +106,23 @@ Install Cilium and Argo CD with Helm and apply the Talos access
 policy before enabling GitOps. The root manages child applications.
 Each retries independently while operators install their CRDs.
 After retries run out, resolve the error and sync the affected app.
+
+## 009 · Workload placement and shared media
+
+Let Kubernetes place application pods on any eligible node by default.
+Use a hard node selector only when a workload needs hardware attached to
+that node. Document the dependency wherever the selector is defined.
+
+Jellyfin runs on `aether-02` for the attached HDD and Intel Quick Sync.
+It reads `/var/mnt/storage/library/media` through a read-only local PV.
+Its temporary transcodes stay on the NUC SSD.
+
+SABnzbd, Sonarr and Radarr also run on `aether-02`. SABnzbd has direct
+access to the download tree. Each importer mounts the whole library once
+so a move from completed downloads to media can use a filesystem rename.
+Partial and completed downloads stay on the HDD. The apps keep their
+databases and configuration on separate replicated Longhorn volumes.
+
+Prowlarr and request services can use the internal APIs from either node.
+If the NUC or its disk is unavailable, the disk-dependent apps must wait
+for recovery. See the [media guide](media.md) for mount checks.

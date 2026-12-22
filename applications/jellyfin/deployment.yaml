@@ -1,0 +1,109 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: jellyfin
+  namespace: jellyfin
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: jellyfin
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: jellyfin
+    spec:
+      # The media HDD and Intel Quick Sync device are attached to this NUC.
+      nodeSelector:
+        kubernetes.io/hostname: aether-02
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 60
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: jellyfin
+          image: docker.io/linuxserver/jellyfin:12.4ubu2604-ls63@sha256:649412fe26b130d0c1bb534d815f411f9cbf220f4fb4bb1d70b18d1c2a48f760
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+              add:
+                - CHOWN
+                - DAC_OVERRIDE
+                - FOWNER
+                - SETGID
+                - SETUID
+                - KILL
+          ports:
+            - name: http
+              containerPort: 8096
+          env:
+            - name: JELLYFIN_LIBVA_DRIVER_NAME
+              value: iHD
+            - name: LIBVA_DRIVER_NAME
+              value: iHD
+            - name: TZ
+              value: Europe/Amsterdam
+            - name: PUID
+              value: '1000'
+            - name: PGID
+              value: '1000'
+            - name: UMASK
+              value: '002'
+          volumeMounts:
+            - name: config
+              mountPath: /config
+            - name: oidc
+              mountPath: /etc/jellyfin-oidc
+              readOnly: true
+            - name: library
+              mountPath: /data/media
+              readOnly: true
+            - name: scratch
+              mountPath: /cache/transcodes
+          resources:
+            requests:
+              cpu: 100m
+              memory: 512Mi
+              ephemeral-storage: 2Gi
+            limits:
+              memory: 3Gi
+              gpu.intel.com/i915: "1"
+          startupProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 120
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+      volumes:
+        - name: config
+          persistentVolumeClaim:
+            claimName: jellyfin-config
+        - name: oidc
+          secret:
+            secretName: jellyfin-oidc
+            defaultMode: 292 # 0444, readable after LinuxServer switches to UID 1000
+            items:
+              - key: client-secret
+                path: client-secret
+        - name: library
+          persistentVolumeClaim:
+            claimName: jellyfin-library
+            readOnly: true
+        - name: scratch
+          emptyDir:
+            sizeLimit: 16Gi
