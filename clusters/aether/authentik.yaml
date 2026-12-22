@@ -42,6 +42,10 @@ spec:
             - aether-hubble-oidc
             - aether-prometheus-oidc
             - aether-alertmanager-oidc
+            - aether-sonarr-oidc
+            - aether-radarr-oidc
+            - aether-prowlarr-oidc
+            - aether-sabnzbd-oidc
             - grafana-oidc
             - argocd-oidc
             - jellyfin-oidc

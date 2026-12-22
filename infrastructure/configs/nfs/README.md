@@ -27,7 +27,7 @@ Keep them on the HDD so an empty mount point cannot serve as the export.
 Under `library`, give the same media ownership and permissions to the subdirectories.
 
 - `media/{movies,tv,books,audiobooks}`
-- `usenet/incomplete` and `usenet/complete/{audio,books}`
+- `usenet/incomplete` and `usenet/complete/{audio,books,movies,tv,prowlarr}`
 - `torrents/complete`
 
 Kubernetes requires both host directories to exist before Ganesha starts.
