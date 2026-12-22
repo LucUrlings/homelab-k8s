@@ -1,0 +1,25 @@
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: bugsink
+  namespace: bugsink
+spec:
+  parentRefs:
+    - name: envoy
+      namespace: networking
+      sectionName: https
+  hostnames:
+    - bugsink.lucurlings.nl
+  rules:
+    - backendRefs:
+        - name: bugsink
+          port: 8000
+      matches:
+        - path:
+            type: RegularExpression
+            value: ^/api/[0-9]+/(envelope|store)/$
+          method: POST
+        - path:
+            type: RegularExpression
+            value: ^/api/[0-9]+/(envelope|store)/$
+          method: OPTIONS
