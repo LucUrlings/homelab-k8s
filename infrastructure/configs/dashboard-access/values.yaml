@@ -21,6 +21,26 @@ dashboards:
     namespace: monitoring
     service: monitoring-alertmanager
     port: 9093
+  sonarr:
+    title: Sonarr
+    namespace: sonarr
+    service: sonarr
+    port: 8989
+  radarr:
+    title: Radarr
+    namespace: radarr
+    service: radarr
+    port: 7878
+  prowlarr:
+    title: Prowlarr
+    namespace: prowlarr
+    service: prowlarr
+    port: 9696
+  sabnzbd:
+    title: SABnzbd
+    namespace: sabnzbd
+    service: sabnzbd
+    port: 8080
 
 # Jellyfin handles its own permissions. The other native clients remain admin-only.
 # Only the two adopted registrations retain their original OAuth grants.

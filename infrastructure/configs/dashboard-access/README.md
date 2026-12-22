@@ -10,7 +10,7 @@ Aether vault.
 | Clients | Blueprint | Where login is handled |
 | --- | --- | --- |
 | Grafana, Argo CD and Jellyfin | `native-oidc` | Each application's existing OIDC integration |
-| Longhorn, Hubble, Prometheus and Alertmanager | `dashboard-oidc` | Envoy on each dashboard route |
+| Longhorn, Hubble, Prometheus, Alertmanager, Sonarr, Radarr, Prowlarr and SABnzbd | `dashboard-oidc` | Envoy on each dashboard route |
 
 ## Native OIDC applications
 
