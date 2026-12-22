@@ -29,7 +29,7 @@ spec:
           type: RuntimeDefault
       initContainers:
         - name: check-restore
-          image: busybox:1.37
+          image: busybox:1.38
           command: ["sh", "-ec", "test -s /config/config.xml && test -s /config/prowlarr.db"]
           securityContext:
             runAsNonRoot: true
