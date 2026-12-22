@@ -15,6 +15,8 @@ spec:
       labels:
         app.kubernetes.io/name: sonarr
     spec:
+      nodeSelector:
+        kubernetes.io/hostname: aether-02
       automountServiceAccountToken: false
       enableServiceLinks: false
       # Keep the short hostnames saved in the restored app settings.
@@ -30,7 +32,22 @@ spec:
       initContainers:
         - name: check-restore
           image: busybox:1.37
-          command: ["sh", "-ec", "test -s /config/config.xml && test -s /config/sonarr.db"]
+          command:
+            - sh
+            - -ec
+            - |
+              test -s /config/config.xml
+              test -s /config/sonarr.db
+              grep -Eq ' /library /data rw(,| ).*- xfs [^ ]+ rw(,|$)' /proc/self/mountinfo || {
+                echo "Expected a writable XFS mount of /library at /data" >&2
+                exit 1
+              }
+              for dir in /data/media/tv /data/usenet/complete/tv; do
+                if ! (test -d "$dir" && test -r "$dir" && test -w "$dir" && test -x "$dir"); then
+                  echo "Cannot access $dir as the app user" >&2
+                  exit 1
+                fi
+              done
           securityContext:
             runAsNonRoot: true
             runAsUser: 1000
@@ -43,6 +60,8 @@ spec:
             - name: config
               mountPath: /config
               readOnly: true
+            - name: library
+              mountPath: /data
       containers:
         - name: sonarr
           image: ghcr.io/linuxserver/sonarr:4.0.20.3014-ls8@sha256:8f4571cb63ab8f187723a0aa23c9346f5d12b85352e864267e1885ccbafca535
@@ -101,4 +120,4 @@ spec:
             claimName: sonarr-config
         - name: library
           persistentVolumeClaim:
-            claimName: sonarr-library
+            claimName: sonarr-library-local

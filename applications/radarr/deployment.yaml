@@ -15,6 +15,8 @@ spec:
       labels:
         app.kubernetes.io/name: radarr
     spec:
+      nodeSelector:
+        kubernetes.io/hostname: aether-02
       automountServiceAccountToken: false
       enableServiceLinks: false
       # Keep the short hostnames saved in the restored app settings.
@@ -29,7 +31,22 @@ spec:
       initContainers:
         - name: check-restore
           image: busybox:1.37
-          command: ["sh", "-ec", "test -s /config/config.xml && test -s /config/radarr.db"]
+          command:
+            - sh
+            - -ec
+            - |
+              test -s /config/config.xml
+              test -s /config/radarr.db
+              grep -Eq ' /library /data rw(,| ).*- xfs [^ ]+ rw(,|$)' /proc/self/mountinfo || {
+                echo "Expected a writable XFS mount of /library at /data" >&2
+                exit 1
+              }
+              for dir in /data/media/movies /data/usenet/complete/movies; do
+                if ! (test -d "$dir" && test -r "$dir" && test -w "$dir" && test -x "$dir"); then
+                  echo "Cannot access $dir as the app user" >&2
+                  exit 1
+                fi
+              done
           securityContext:
             runAsNonRoot: true
             runAsUser: 1000
@@ -42,6 +59,8 @@ spec:
             - name: config
               mountPath: /config
               readOnly: true
+            - name: library
+              mountPath: /data
       containers:
         - name: radarr
           image: ghcr.io/linuxserver/radarr:7.0.3.10918-ls330@sha256:aadd795db4c32fd8a94afce373491d37e8030a1c876b845b5eb37f18e79b9bda
@@ -100,4 +119,4 @@ spec:
             claimName: radarr-config
         - name: library
           persistentVolumeClaim:
-            claimName: radarr-library
+            claimName: radarr-library-local

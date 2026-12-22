@@ -3,6 +3,8 @@
 set -euo pipefail
 
 ctx=$(kubectl config current-context)
+[[ "$(kubectl --context="$ctx" config view --minify -o jsonpath='{.clusters[0].cluster.server}')" == https://api.aether.lucurlings.nl:6443 ]] ||
+  { echo "Select Aether first." >&2; exit 1; }
 
 in_app() {
   local app=$1
@@ -12,6 +14,14 @@ in_app() {
 
 for app in sabnzbd prowlarr sonarr radarr; do
   kubectl --context="$ctx" -n "$app" rollout status "deployment/$app" --timeout=3m
+  if [[ "$app" != prowlarr ]]; then
+    echo "Checking $app runs on aether-02 with its local library"
+    kubectl --context="$ctx" -n "$app" get pods -l "app.kubernetes.io/name=$app" -o json |
+      jq -e --arg claim "$app-library-local" '
+        [.items[] | select(.metadata.deletionTimestamp == null)] |
+        length == 1 and .[0].spec.nodeName == "aether-02" and
+        any(.[0].spec.volumes[]; .name == "library" and .persistentVolumeClaim.claimName == $claim)' >/dev/null
+  fi
   echo "Checking $app storage as the app user"
   in_app "$app" sh -ec '
     grep -Eq " /config [^ ]+ rw," /proc/mounts
@@ -22,7 +32,7 @@ for app in sabnzbd prowlarr sonarr radarr; do
       sonarr) mount=/data; categories=tv; test -w /data/media/tv ;;
       radarr) mount=/data; categories=movies; test -w /data/media/movies ;;
     esac
-    grep -q " $mount nfs4 rw," /proc/mounts
+    grep -Eq " /library${mount#/data} $mount rw(,| ).*- xfs [^ ]+ rw(,|$)" /proc/self/mountinfo
     test -w /data/usenet/complete
     for category in $categories; do
       dir=/data/usenet/complete/$category

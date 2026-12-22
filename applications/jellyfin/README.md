@@ -4,7 +4,7 @@ One writer with a `Recreate` rollout. Internal address `http://jellyfin.jellyfin
 
 ## Local media library
 
-Jellyfin runs on `aether-02` alongside the USB HDD and Intel GPU. The local PV maps the existing XFS directory `/var/mnt/storage/library/media` to `/data/media` without going through NFS. The importers write to this same tree over NFS. Jellyfin can read existing media while Ganesha is down. Loss of the NUC or disk interrupts playback.
+Jellyfin runs on `aether-02` alongside the USB HDD and Intel GPU. The local PV maps the existing XFS directory `/var/mnt/storage/library/media` to `/data/media` read-only. Sonarr and Radarr write directly to the same tree on the NUC. Loss of the NUC or disk interrupts playback.
 
 The PV and PVC use `ReadWriteOnce` for single-node binding. The pod sets `readOnly: true` on both the claim reference and the container mount. Keep the claim pre-bound with an empty storage class and `Retain`. The 1 TiB binding value neither allocates space nor enforces a quota.
 
