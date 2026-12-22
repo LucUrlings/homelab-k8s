@@ -41,18 +41,39 @@ Jellyfin requires an explicit account link while automatic account creation is o
 
 Only the members of `authentik Admins` may use these routes. Envoy
 checks the issuer, audience, signature and group on the ID token.
-The listener denies requests if the route policy is missing. Each
+The Gateway denies requests if the route policy is missing. Each
 ReferenceGrant names one Service and permits references from HTTPRoutes
 in the authentik namespace. Only trusted administrators should manage
 routes in that namespace. Internal service traffic and Kubernetes
 port-forwarding bypass browser authentication.
 
-The gateway application creates the HTTPS listeners independently.
-In dashboard-access, Argo CD waits for the listener deny policy in
-wave `-1` before publishing routes. Each route and its OIDC policy
-sync together in wave `0` because Envoy needs the route to report
-policy health. The listener policy denies access while the route
-has no policy.
+## Shared HTTPS listener
+
+The [Gateway](../gateway/gateway.yaml) exposes one HTTPS listener with the
+existing apex and wildcard certificate. Port 80 still redirects to HTTPS.
+Envoy negotiates HTTP/2 or HTTP/1.1 over TCP 443. The
+[client policy](../gateway/client-traffic-policy.yaml) adds HTTP/3 over
+UDP 443 on the same Service. Forward both protocols to 192.168.1.241.
+Keep TCP available for clients and networks without QUIC.
+
+The namespace label `gateway.lucurlings.nl/allow: "true"` permits HTTPS
+route attachment. The admission policy reserves dashboard hostnames for
+the Authentik namespace. Other namespaces must specify exact hosts on
+this listener. Admission only checks new or updated routes. Check for
+existing conflicting routes before publishing another dashboard.
+
+The HTTPRoute policy takes precedence over the Gateway policy.
+`dashboard-deny` is the fallback on both ports. Only list an HTTPRoute
+under `directRoutes` when it deliberately handles its own sign-in, serves
+public content or redirects HTTP. A direct policy allows requests through
+Envoy without its OIDC check. Never reuse that route name for a protected
+service. Remove obsolete direct entries when deleting their routes.
+
+In dashboard-access, waves -4 and -3 install the admission policy and
+binding. Wave -2 adds direct exceptions before wave -1 expands the deny
+policy. Wave 0 attaches dashboard routes and their OIDC policies. The
+gateway app syncs separately. During a listener migration expect possible
+brief 404s or 403s until both apps settle. Keep kubectl available for recovery.
 
 ## Add an Envoy dashboard
 
@@ -62,10 +83,9 @@ has no policy.
 2. Create a Login in the Aether vault titled `aether-<slug>-oidc` with
    that client ID as username and a generated password. Add its Secret
    name to `blueprints.secrets` in [the Authentik application](../../../clusters/aether/authentik.yaml).
-3. Add the exact hostname listener `admin-<slug>` in
-   [the gateway configuration](../gateway/). Add the dashboard to
-   the values here. The chart adds its listener to the deny policy.
-   Keep service references limited to the UI port.
+3. Add the dashboard to `dashboards` in [values.yaml](values.yaml).
+   The chart generates its exact hostname, HTTPRoute, policy and grant.
+   Keep service references limited to the UI port. Reuse the HTTPS listener.
 4. Render with `helm template dashboard-access . -n authentik`. Check
    that anonymous access redirects to Authentik, a regular user is
    denied and an administrator reaches the intended dashboard. Check
@@ -115,5 +135,5 @@ reloads its environment. Verify a new login in a private window.
 
 To take a dashboard offline, remove its HTTPRoute and ReferenceGrant
 in Git first. Verify access is closed before removing its policy,
-listener, group binding or client. Removing a blueprint entry does
+group binding or client. Removing a blueprint entry does
 not by itself remove an existing Authentik application.

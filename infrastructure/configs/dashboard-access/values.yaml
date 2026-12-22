@@ -70,3 +70,12 @@ nativeClients:
     launchPath: ""
     callbackPath: /sso/OIDC/Callback/authentik
     allowAllAuthenticated: true
+
+# HTTPRoutes exempt from Envoy OIDC. Dashboard routes never belong here.
+directRoutes:
+  - {namespace: networking, name: redirect-to-https}
+  - {namespace: lucurlings-nl, name: lucurlings-nl}
+  - {namespace: authentik, name: authentik}
+  - {namespace: argocd, name: argocd}
+  - {namespace: grafana, name: grafana}
+  - {namespace: jellyfin, name: jellyfin}
