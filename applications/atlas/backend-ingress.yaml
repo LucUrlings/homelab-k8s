@@ -1,0 +1,19 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: atlas-backend
+  namespace: atlas
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: atlas-backend
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: atlas-frontend
+      ports:
+        - protocol: TCP
+          port: 8080
