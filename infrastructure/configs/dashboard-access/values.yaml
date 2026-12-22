@@ -1,5 +1,13 @@
 domain: lucurlings.nl
 adminGroup: authentik Admins
+
+# Reuse a listed login stage in new flows. Absent stages are skipped.
+sessionDays: 7
+loginStages:
+  - "default-authentication-login"
+  - "default-source-authentication-login"
+  - "default-source-enrollment-login"
+
 dashboards:
   longhorn:
     title: Longhorn
@@ -56,6 +64,8 @@ nativeClients:
     launchPath: /auth/login
     callbackPath: /auth/callback
   jellyfin:
+    # The plugin exchanges a login for a Jellyfin session.
+    refreshTokens: false
     title: Jellyfin
     launchPath: ""
     callbackPath: /sso/OIDC/Callback/authentik

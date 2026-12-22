@@ -71,6 +71,33 @@ has no policy.
    denied and an administrator reaches the intended dashboard. Check
    API paths as well as the home page.
 
+## Session defaults
+
+Authentik applies `sessionDays` to new browser logins through the User
+Login stages listed in `loginStages`. Reuse an existing stage in new flows
+or add the stage name to the list. Missing stages are skipped. The
+remember-me option adds no extra time. Network bindings and MFA stay
+unchanged. A seven-day session can persist after the browser is closed.
+
+Envoy dashboards, Grafana and Argo CD request `offline_access` and renew
+short-lived tokens as needed. Authentik rotates the refresh token on
+use, renewing its seven-day validity. A refresh token may outlive the
+Authentik browser session. When revoking access, revoke the application's
+refresh tokens too. Argo CD and Grafana also cap their own sessions at
+seven days from login. Keep the limits in [Argo CD](../../../clusters/aether/argocd.yaml)
+and [Grafana](../../../clusters/aether/grafana.yaml) aligned with this default.
+
+Jellyfin uses the same Authentik browser session at sign-in. Its plugin
+creates a separate Jellyfin session and needs no offline access.
+On iPhone, choose Quick Connect in Jellyfin Mobile, open the
+[device authorization page](https://jellyfin.lucurlings.nl/sso/OIDC/QuickConnect/authentik)
+in Safari and enter the code shown on your own device.
+
+After both blueprints apply, use a fresh browser session to sign in.
+Check an authenticated action in Argo CD and Grafana after six minutes
+and in SABnzbd after 16 minutes. Verify that a signed-out visitor must
+authenticate and a regular user is denied access to admin dashboards.
+
 ## Operations
 
 After rotating a password, wait for the ExternalSecrets in Authentik

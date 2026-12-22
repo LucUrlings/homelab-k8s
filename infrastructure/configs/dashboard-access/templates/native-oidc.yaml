@@ -11,7 +11,18 @@ data:
     metadata:
       name: Aether native OIDC applications
     entries:
+    {{- range $stage := .Values.loginStages }}
+      - model: authentik_stages_user_login.userloginstage
+        conditions:
+          - !Find [authentik_stages_user_login.userloginstage, [name, {{ $stage | quote }}]]
+        identifiers:
+          name: {{ $stage | quote }}
+        attrs:
+          session_duration: days={{ $.Values.sessionDays }}
+          remember_me_offset: seconds=0
+    {{- end }}
     {{- range $slug, $app := .Values.nativeClients }}
+    {{- $renew := dig "refreshTokens" true $app }}
     {{- $url := printf "https://%s.%s" $slug $.Values.domain }}
     {{- $mount := printf "/blueprints/mounted/secret-%s-oidc" $slug }}
       - model: authentik_providers_oauth2.oauth2provider
@@ -39,7 +50,10 @@ data:
           include_claims_in_id_token: true
           access_code_validity: minutes=1
           access_token_validity: minutes=5
-          refresh_token_validity: days=30
+          refresh_token_validity: days={{ $.Values.sessionDays }}
+          {{- if $renew }}
+          refresh_token_threshold: seconds=0
+          {{- end }}
           {{- if $app.preserveLegacyGrants }}
           # Preserve the grants on these existing registrations during adoption.
           grant_types:
@@ -50,6 +64,8 @@ data:
             - client_credentials
             - password
             - urn:ietf:params:oauth:grant-type:device_code
+          {{- else if $renew }}
+          grant_types: [authorization_code, refresh_token]
           {{- else }}
           grant_types: [authorization_code]
           {{- end }}
@@ -57,6 +73,9 @@ data:
             - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-openid]]
             - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-profile]]
             - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-email]]
+            {{- if $renew }}
+            - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-offline_access]]
+            {{- end }}
       - model: authentik_core.application
         id: {{ $slug }}-app
         identifiers:
