@@ -111,7 +111,7 @@ for app in sonarr radarr prowlarr sabnzbd; do
 done
 ```
 
-Wait for accepted routes, resolved references and accepted policies. Each unauthenticated request should redirect to the expected Authentik origin. Also check a non-admin is denied. These apps rely on the external proxy for browser authentication. Never attach a second route to the generic HTTPS listener.
+Wait for accepted routes, resolved references and accepted policies. Each unauthenticated request should redirect to the expected Authentik origin. Also check a non-admin is denied. These apps rely on the external proxy for browser authentication. Keep each dashboard behind its own protected HTTPRoute on the shared HTTPS listener. Never list a media dashboard under `directRoutes`.
 
 Sync **one media app at a time** in Argo CD without pruning. Review the diff, especially the separate `dashboard.yaml` ingress allowance for Envoy. Stop on any claim replacement. Verify private-window admin access, anonymous denial on the UI and API, denial for a non-admin and actual UI actions. The gateway strips cookies and authorization headers before forwarding. Confirm the restored external authentication mode works, including SABnzbd's UI.
 
