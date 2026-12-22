@@ -1,17 +1,41 @@
-# Restore the Aether media apps
+# Aether media storage
 
-Use this once from the PR branch **before merging**. The backup stays outside Git. Each app keeps its settings on its own replicated Longhorn volume. Kubernetes can place any of them on either node. The extra DNS search domains support the old short names. Use full service names in Prowlarr if the application cannot resolve them.
+The 22 TB XFS disk is mounted at `/var/mnt/storage` on `aether-02`. All disk clients run there. Prowlarr only needs API access and can run on either node. Keep each app's database and configuration on its own replicated Longhorn volume. The extra DNS search domains support the old short names. Use full service names in Prowlarr if the application cannot resolve them.
 
-| Service | Port | Shared data |
+| Service | Port | HDD path and mount |
 | --- | ---: | --- |
-| SABnzbd | 8080 | `/library/usenet` at `/data/usenet` for both incomplete and completed jobs |
+| SABnzbd | 8080 | `/var/mnt/storage/library/usenet` at `/data/usenet` for both incomplete and completed jobs |
 | Prowlarr | 9696 | None |
-| Sonarr | 8989 | `/library` at `/data`, shows in `/data/media/tv` |
-| Radarr | 7878 | `/library` at `/data`, movies in `/data/media/movies` |
+| Sonarr | 8989 | `/var/mnt/storage/library` at `/data`, shows in `/data/media/tv` |
+| Radarr | 7878 | `/var/mnt/storage/library` at `/data`, movies in `/data/media/movies` |
 
-Jellyfin reads the same media directly on the NUC. The old media files are gone. Restoring monitored titles and history does not refill the library. Don't start a bulk search during recovery.
+[Jellyfin](../applications/jellyfin/README.md) reads the media tree directly and keeps transcodes on the NUC SSD. Incomplete and completed downloads stay on the HDD. Keep a single mount for each importer so both download and destination paths share one filesystem. The static 1 TiB capacity values are for binding. All three claims use the same disk space. They do not replicate media.
 
-## 1. Check and restore privately
+## Operating the existing stack
+
+The local claims are named `<app>-library-local`. Each is pre-bound to the same-named local volume with `Retain`, an empty storage class and node affinity for `aether-02`. The startup check and the app process use UID/GID 1000. Local mounts have no server-side user remapping. Avoid recursive ownership changes from root. If the mount or a required directory is missing, verify the Talos user volume `u-storage` before making changes. Never create a fallback library on the node SSD.
+
+```bash
+talosctl -n 192.168.1.126 mounts | grep '/var/mnt/storage$'
+talosctl -n 192.168.1.126 ls /var/mnt/storage/library
+bash infrastructure/tests/media-disk.sh
+```
+
+The disk test uses temporary pods and two hidden marker files to check the writable XFS mount and inode-preserving moves for both categories. It cleans up the markers and pods. Use `bash infrastructure/tests/media.sh` with the SABnzbd queue paused to check actual placement, mounts, API access and Jellyfin health.
+
+For a storage switch, pause SABnzbd indefinitely and wait for repairs, unpacks and imports to finish. Keep the existing config claims. Test new disk claims before restarting anything. Block outbound SABnzbd traffic during the restart and confirm the queue is paused again before releasing the block. Sync one app at a time without pruning. Keep previous claims and their server until both tests and a real import have passed. If necessary, roll back the three deployments to their previous revision while the old mounts are available.
+
+## Fresh restore only
+
+Skip the following steps for a running installation. They assume fresh namespaces, the original private backup and manual sync. Prepare these directories on the verified HDD under `/var/mnt/storage/library`, owned by `1000:1000` with mode `0770` on new directories. Avoid recursive permission changes on an existing library.
+
+- `media/{tv,movies}`
+- `usenet/incomplete`
+- `usenet/complete/{tv,movies,prowlarr}`
+
+Keep the backup outside Git. Restoring monitored titles and history does not refill an empty library. Avoid bulk searches during recovery.
+
+### 1. Check and restore privately
 
 Use the Aether context, Python 3.9+, kubectl, jq, Helm, yq v4 and 1Password CLI. Download the four stopped appdata folders locally. Allow about 2 GiB of temporary disk space. Point `APPDATA` at their parent folder. Run from the repository root. Stop on any error.
 
@@ -21,17 +45,17 @@ python3 infrastructure/restore/media.py "$APPDATA"
 
 This checks copies of the four databases with their journals, then checks the saved client keys, ports, paths and categories without printing keys. The restore excludes stale app PID and Finder files. It adds the public SABnzbd hostname to the allowlist on the copy. No database rows are edited.
 
-Run the [NFS test](../infrastructure/configs/nfs/README.md) before creating the namespaces. It writes and removes a temporary marker on the share.
+Create the claims first. Test the download and import paths before transferring the backup.
 
 ```bash
-bash infrastructure/tests/nfs.sh &&
 bash infrastructure/restore/media.sh storage &&
+bash infrastructure/tests/media-disk.sh &&
 python3 infrastructure/restore/media.py "$APPDATA" --restore sabnzbd prowlarr sonarr radarr
 ```
 
 Storage preparation needs fresh namespaces. It creates internal Services, restricted ingress, temporary outbound network policies and claims. The transfer uses one short-lived pod per empty config claim, checks every file by SHA-256 and leaves apps stopped. If interrupted, inspect the affected volume first. Never erase a claim to retry. Repeat `--restore` only for confirmed empty claims. If a folder named `.media-restore` exists, the interrupted staging tree needs review.
 
-## 2. Start and test before merging
+### 2. Start and test before merging
 
 ```bash
 bash infrastructure/restore/media.sh private
@@ -63,7 +87,7 @@ kubectl -n prowlarr delete networkpolicy media-restore-hold --ignore-not-found
 
 Test the indexer in Prowlarr, sync app indexers and retest in Sonarr and Radarr. Run Check Health in both apps.
 
-## 3. Prepare admin sign-in and merge
+### 3. Prepare admin sign-in and merge
 
 After private checks pass, run the following command. It reruns the smoke test, creates missing `aether-<app>-oidc` Logins in the Aether vault and stages just those four ExternalSecrets in Authentik. Existing items with an unexpected username stop the process. Resolve any error before merging so the worker can mount the credentials.
 
@@ -91,7 +115,7 @@ Wait for accepted routes, resolved references and accepted policies. Each unauth
 
 Sync **one media app at a time** in Argo CD without pruning. Review the diff, especially the separate `dashboard.yaml` ingress allowance for Envoy. Stop on any claim replacement. Verify private-window admin access, anonymous denial on the UI and API, denial for a non-admin and actual UI actions. The gateway strips cookies and authorization headers before forwarding. Confirm the restored external authentication mode works, including SABnzbd's UI.
 
-## 4. Release holds manually
+### 4. Release holds manually
 
 When ready to let the Arr apps contact their indexers, leave SABnzbd blocked and run the following commands. Monitor the queue because scheduled tasks may add jobs.
 
@@ -110,6 +134,6 @@ kubectl -n sabnzbd delete networkpolicy media-restore-hold
 
 Use **Resume** in SABnzbd when ready. Verify one import reaches Jellyfin before considering further searches.
 
-## Stop or roll back
+### Stop or roll back
 
 To block a dashboard immediately, delete only its Envoy allowance, for example `kubectl -n sonarr delete networkpolicy sonarr-dashboard`. Keep the internal ingress policy and manual sync mode. To stop the apps, scale their deployments to zero and keep all claims and namespaces. Do not resync until the issue is resolved. Restore onto fresh claims from the original backup if an app migrated its database.

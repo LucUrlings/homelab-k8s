@@ -1,41 +1,43 @@
-# Static binding only. The server controls free space on the shared disk.
+# Bind the existing media directory on the NUC. Capacity is for binding only.
 apiVersion: v1
 kind: PersistentVolume
 metadata:
-  name: radarr-library
+  name: radarr-library-local
   annotations:
     argocd.argoproj.io/sync-options: Prune=confirm,Delete=confirm
 spec:
   capacity:
     storage: 1Ti
   accessModes:
-    - ReadWriteMany
+    - ReadWriteOnce
   persistentVolumeReclaimPolicy: Retain
   storageClassName: ''
-  mountOptions:
-    - nfsvers=4.1
-    - hard
-    - proto=tcp
   claimRef:
-    name: radarr-library
+    name: radarr-library-local
     namespace: radarr
-  nfs:
-    server: 10.96.0.49
-    path: /library
-    readOnly: false
+  local:
+    path: /var/mnt/storage/library
+  nodeAffinity:
+    required:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - key: kubernetes.io/hostname
+              operator: In
+              values:
+                - aether-02
 ---
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
-  name: radarr-library
+  name: radarr-library-local
   namespace: radarr
   annotations:
     argocd.argoproj.io/sync-options: Prune=confirm,Delete=confirm
 spec:
   storageClassName: ''
-  volumeName: radarr-library
+  volumeName: radarr-library-local
   accessModes:
-    - ReadWriteMany
+    - ReadWriteOnce
   resources:
     requests:
       storage: 1Ti

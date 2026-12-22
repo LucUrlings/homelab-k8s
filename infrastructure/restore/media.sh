@@ -54,13 +54,13 @@ YAML
 }
 
 prepare_storage() {
-  [[ "$(k -n nfs get svc nfs -o jsonpath='{.spec.clusterIP}')" == 10.96.0.49 ]]
-  k -n nfs rollout status deploy/nfs --timeout=2m
+  k wait --for=condition=Ready node/aether-02 --timeout=2m
   for app in "${apps[@]}"; do
     existing=$(k get ns "$app" --ignore-not-found -o name)
     [[ -z "$existing" ]] || { echo "Review existing namespace $app first."; exit 1; }
-    existing=$(k get pv "$app-library" --ignore-not-found -o name)
-    [[ -z "$existing" ]] || { echo "Review existing $app-library first."; exit 1; }
+    # Stop on retained volumes from either generation of the library.
+    existing=$(k get pv "$app-library" "$app-library-local" --ignore-not-found -o name)
+    [[ -z "$existing" ]] || { echo "Review existing $existing first."; exit 1; }
   done
   for app in "${apps[@]}"; do
     dir=applications/$app
@@ -68,7 +68,7 @@ prepare_storage() {
     k label namespace "$app" pod-security.kubernetes.io/enforce=baseline
     hold "$app"
     k create -f "$dir/network-policy.yaml" -f "$dir/service.yaml" -f "$dir/config.yaml"
-    if [[ -f "$dir/library.yaml" ]]; then k create -f "$dir/library.yaml"; fi
+    if [[ "$app" != prowlarr ]]; then k create -f "$dir/library.yaml"; fi
     k -n "$app" wait --for=jsonpath='{.status.phase}'=Bound pvc --all --timeout=3m
   done
 }
@@ -101,9 +101,9 @@ start_private() {
         sleep 2
       done
       echo "SABnzbd paused. Outbound traffic remains blocked."
-      # A fresh HDD has no category folders until the first completed job.
+      # Ensure all three category folders exist before the importers start.
       k -n sabnzbd exec deploy/sabnzbd -c sabnzbd -- s6-setuidgid abc sh -ec '
-        grep -q " /data/usenet nfs4 rw," /proc/mounts
+        grep -Eq " /library/usenet /data/usenet rw(,| ).*- xfs [^ ]+ rw(,|$)" /proc/self/mountinfo
         cd /data/usenet/complete
         umask 007
         mkdir -p movies tv prowlarr
