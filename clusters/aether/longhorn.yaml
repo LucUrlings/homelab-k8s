@@ -28,11 +28,6 @@ spec:
           upgradeChecker: false
           v1DataEngine: true
           v2DataEngine: false
-        csi:
-          attacherReplicaCount: 1
-          provisionerReplicaCount: 1
-          resizerReplicaCount: 1
-          snapshotterReplicaCount: 1
         longhornUI:
           replicas: 1
         preUpgradeChecker:
