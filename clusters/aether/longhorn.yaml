@@ -28,6 +28,7 @@ spec:
           upgradeChecker: false
           v1DataEngine: true
           v2DataEngine: false
+          nodeDrainPolicy: allow-if-replica-is-stopped
         longhornUI:
           replicas: 1
         preUpgradeChecker:
