@@ -3,11 +3,16 @@ kind: Service
 metadata:
   name: timemachine-lan
   namespace: timemachine
+  annotations:
+    lbipam.cilium.io/ips: 192.168.1.243
+    service.cilium.io/type: LoadBalancer
 spec:
+  allocateLoadBalancerNodePorts: false
   type: LoadBalancer
   externalTrafficPolicy: Cluster
   loadBalancerSourceRanges:
     - 192.168.1.0/24
+    - 192.168.2.2/32
   selector:
     app.kubernetes.io/name: timemachine
   ports:

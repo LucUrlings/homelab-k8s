@@ -6,7 +6,7 @@ metadata:
     argocd.argoproj.io/sync-options: Prune=confirm,Delete=confirm
 spec:
   capacity:
-    storage: 1Ti
+    storage: 2T
   accessModes:
     - ReadWriteOnce
   persistentVolumeReclaimPolicy: Retain
@@ -20,7 +20,7 @@ spec:
     required:
       nodeSelectorTerms:
         - matchExpressions:
-            - key: storage.lucurlings.nl/media
+            - key: kubernetes.io/hostname
               operator: In
               values:
-                - "true"
+                - aether-02

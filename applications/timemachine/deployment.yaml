@@ -15,6 +15,8 @@ spec:
       labels:
         app.kubernetes.io/name: timemachine
     spec:
+      nodeSelector:
+        kubernetes.io/hostname: aether-02
       automountServiceAccountToken: false
       enableServiceLinks: false
       securityContext:
@@ -32,9 +34,35 @@ spec:
             sizeLimit: 64Mi
             medium: Memory
       terminationGracePeriodSeconds: 90
+      initContainers:
+        - name: check-storage
+          image: busybox:1.38@sha256:850f8d5ddea5167d5818f023fbbf809d9dcffc9d3c844e597e26b27b401ab7d5
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          command:
+            - sh
+            - -ec
+            - |
+              grep -Eq ' /timemachine /backup rw(,| ).*- xfs [^ ]+ rw(,|$)' /proc/self/mountinfo || {
+                echo "Expected the writable XFS timemachine directory." >&2
+                exit 1
+              }
+              test "$(stat -c '%u:%g:%a' /backup)" = "1000:1000:700"
+              test -r /backup
+              test -w /backup
+              test -x /backup
+          volumeMounts:
+            - name: data
+              mountPath: /backup
       containers:
         - name: timemachine
-          image: mbentley/timemachine:latest@sha256:ca24dbe4d8ce744f5220738854be90a869e44a64feb47230d9cdb65a9ab7159a
+          image: mbentley/timemachine:smb@sha256:e32983982bf23feca9ec70d70bfa3a97bbecfca8e47a67b081b1472def2420cd
           imagePullPolicy: Always
           securityContext:
             allowPrivilegeEscalation: false
@@ -57,6 +85,8 @@ spec:
               containerPort: 445
               protocol: TCP
           env:
+            - name: CUSTOM_SMB_PROTO
+              value: SMB3
             - name: TM_UID
               value: "1000"
             - name: TM_GID
@@ -68,7 +98,7 @@ spec:
             - name: SHARE_PATH
               value: /opt/timemachine
             - name: VOLUME_SIZE_LIMIT
-              value: "1000000000000"
+              value: "2000000000000"
             - name: TM_USERNAME
               valueFrom:
                 secretKeyRef:
