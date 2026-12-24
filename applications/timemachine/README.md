@@ -2,7 +2,13 @@
 
 One Mac backs up over SMB3 to `/var/mnt/storage/timemachine` on the 22 TB XFS disk on `aether-02`. This is a separate directory alongside `library`. Samba advertises 2 TB for backups. Its [size estimate](https://www.samba.org/samba/docs/current/man-html/vfs_fruit.8.html) and the static PV binding do not reserve space or enforce an XFS quota. Monitor free space on the shared disk.
 
-The Argo CD application uses manual sync and reads only top-level YAML. Initially the deployment has zero replicas and no Service. Keep `manual/` and `lan/` outside the first sync.
+Time Machine syncs manually. Merging registers the Argo CD application. A single manual sync deploys one Samba pod on the NUC and the LAN and VPN Service. The Service may get its IP before Samba is ready. Kubernetes routes connections to the pod once its TCP readiness probe passes. The one-time directory Job under `manual/` stays outside the sync.
+
+## Before the first sync
+
+- In UniFi, check that `192.168.1.243` is free and excluded from DHCP. Check that no Kubernetes Service uses the address with `kubectl get services -A`.
+- Confirm the Mac still has WireGuard address `192.168.2.2/32`. The external source ranges allow this client and the home LAN (`192.168.1.0/24`). If the Mac's address changes, update both `spec.loadBalancerSourceRanges` in the Service and `spec.ingress[0].fromCIDR` in the Cilium policy.
+- Route the Mac's VPN traffic to `192.168.1.243` on TCP 445. On the UDM, block other VPN clients before any source translation. Keep TCP 445 off the WAN. Use the share directly over SMB.
 
 ## Prepare the disk and credentials
 
@@ -22,30 +28,29 @@ kubectl -n kube-system wait --for=condition=complete job/prepare-timemachine-dir
 kubectl -n kube-system logs job/prepare-timemachine-directory
 ```
 
-3. In the Aether 1Password vault, create the `timemachine` item with fields `username`, `group` and `password`. Use `timemachine` for both names and generate a long, unique alphanumeric password. Never commit credentials. After the `onepassword` application syncs, manually sync `timemachine` without pruning.
+3. Verify that the Aether 1Password vault contains the `timemachine` item with fields `username`, `group` and `password`. Use `timemachine` for both names and a long, unique alphanumeric password. Never commit credentials.
+
+## Start and verify the share
+
+Once the `onepassword` application has synced and the checks above pass, manually sync the full `timemachine` application without pruning. The init container checks the mount and permissions. The image creates the Samba user with the backup folder as its home, so the container restores mode `0700` before starting Samba.
 
 ```bash
 kubectl -n timemachine wait --for=condition=Ready externalsecret/timemachine --timeout=3m
 kubectl -n timemachine get pvc timemachine
-```
-
-## Start privately
-
-After the Secret is ready and the claim is bound to `timemachine-hdd`, set `spec.replicas` to 1 in Git and manually sync. The startup check requires the writable XFS subdirectory with the prepared permissions. Check the node, mount, Samba share and extended attribute test before exposing TCP 445.
-
-```bash
 kubectl -n timemachine rollout status deployment/timemachine --timeout=5m
 kubectl -n timemachine get pods -o wide
 kubectl -n timemachine exec deployment/timemachine -c timemachine -- grep ' /opt/timemachine ' /proc/self/mountinfo
+kubectl -n timemachine exec deployment/timemachine -c timemachine -- stat -c '%u:%g:%a' /opt/timemachine
 kubectl -n timemachine exec deployment/timemachine -c timemachine -- testparm -s --section-name=TimeMachine
 kubectl -n timemachine logs deployment/timemachine -c timemachine | grep -i xattr
+kubectl -n timemachine get svc timemachine-lan
 ```
 
-## Enable private backups
+Expect `timemachine-hdd` bound, the pod on `aether-02`, XFS with `1000:1000:700`, a successful extended attribute test and `192.168.1.243` on TCP 445 without a NodePort. Before the first backup, restart the deployment once and repeat the checks to verify a new pod can use the same directory.
 
-1. Confirm `192.168.1.243` is unused in both UniFi and `kubectl get services -A`. Keep TCP 445 off the WAN. The service allows the home LAN (`192.168.1.0/24`) and the Mac's current WireGuard address (`192.168.2.2/32`). Confirm the address still belongs to this Mac. If it changes, update both `spec.loadBalancerSourceRanges` in the Service and `spec.ingress[0].fromCIDR` in the Cilium policy. On the UDM, allow this VPN client to reach the share and block other VPN clients before any source translation. No HTTPRoute, public DNS or port forwarding is required.
-2. In a separate Git change, move `applications/timemachine/lan/service-lan.yaml` up to `applications/timemachine/service-lan.yaml`. Manually sync and verify the external address and absence of NodePorts with `kubectl -n timemachine get svc timemachine-lan`.
-3. At home, use Finder → Go → Connect to Server → `smb://192.168.1.243/TimeMachine`. Sign in with the SMB credentials. In System Settings → General → Time Machine, add the share and enable encrypted backups. Save the encryption passphrase separately in 1Password. Complete the first backup on the LAN and restore a test file.
-4. Over the routed VPN, check `nc -vz 192.168.1.243 445` and connect in Finder using the same address. Automatic discovery can be unavailable across subnets. Verify access from an unrelated network is blocked.
+## Back up the Mac
 
-To take the service offline, finish the active backup, eject the share, set replicas back to zero in Git and sync. Retain the claim and PV. If retiring the LAN address, explicitly prune only the LAN Service after moving its manifest back under `lan/`.
+1. At home, use Finder → Go → Connect to Server → `smb://192.168.1.243/TimeMachine`. Sign in with the SMB credentials. In System Settings → General → Time Machine, add the share and enable encrypted backups. Save the encryption passphrase separately in 1Password. Complete the first backup on the LAN and restore a test file.
+2. While away from the LAN, connect to WireGuard, check `nc -vz 192.168.1.243 445` and connect in Finder using the same address. Automatic discovery can be unavailable across subnets. Verify access from an unrelated network is blocked.
+
+To take the share offline, finish any active backup, eject the share, set replicas to zero in Git and sync. Retain the claim and PV. To release the address, remove the Service manifest in Git and explicitly prune only `Service/timemachine-lan`.

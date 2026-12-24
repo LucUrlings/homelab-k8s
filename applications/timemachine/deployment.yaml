@@ -4,7 +4,7 @@ metadata:
   name: timemachine
   namespace: timemachine
 spec:
-  replicas: 0
+  replicas: 1
   selector:
     matchLabels:
       app.kubernetes.io/name: timemachine
@@ -64,6 +64,12 @@ spec:
         - name: timemachine
           image: mbentley/timemachine:smb@sha256:e32983982bf23feca9ec70d70bfa3a97bbecfca8e47a67b081b1472def2420cd
           imagePullPolicy: Always
+          # The image runs adduser with the share as its home. Restore the mode
+          # required by check-storage before starting Samba on every boot.
+          args:
+            - /bin/sh
+            - -ec
+            - chmod 0700 /opt/timemachine && exec s6-svscan /etc/s6
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: false
