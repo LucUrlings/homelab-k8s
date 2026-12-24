@@ -69,7 +69,11 @@ spec:
           args:
             - /bin/sh
             - -ec
-            - chmod 0700 /opt/timemachine && exec s6-svscan /etc/s6
+            - |
+              chmod 0700 /opt/timemachine
+              # SMB uses TCP 445 directly. Skip legacy NetBIOS browser elections.
+              touch /etc/s6/nmbd/down
+              exec s6-svscan /etc/s6
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: false
