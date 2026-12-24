@@ -1,0 +1,122 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: watchtower-minio
+  namespace: watchtower
+spec:
+  selector:
+    app.kubernetes.io/name: watchtower-minio
+  ports:
+    - name: s3
+      port: 9000
+      targetPort: s3
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: watchtower-minio
+  namespace: watchtower
+spec:
+  replicas: 0
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: watchtower-minio
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: watchtower-minio
+        app.kubernetes.io/part-of: watchtower
+        watchtower.lucurlings.nl/internal: "true"
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        seccompProfile:
+          type: RuntimeDefault
+      terminationGracePeriodSeconds: 60
+      initContainers:
+        - name: verify-restored-data
+          image: busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028
+          command:
+            - sh
+            - -ec
+            - test -f /restore/.restore-verified && test -s /restore/data/.minio.sys/format.json
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: data
+              mountPath: /restore
+              readOnly: true
+      containers:
+        - name: minio
+          image: quay.io/minio/aistor/minio:RELEASE.2026-07-24T16-43-31Z@sha256:17527b97a9e92dcc32b641dc161e4beb1eaf9a9198018c1489923c981f4af2ef
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: 100m
+              memory: 512Mi
+          ports:
+            - name: s3
+              containerPort: 9000
+          env:
+            - name: MINIO_ROOT_USER
+              valueFrom:
+                secretKeyRef:
+                  name: watchtower-minio
+                  key: username
+            - name: MINIO_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: watchtower-minio
+                  key: password
+          volumeMounts:
+            - name: data
+              mountPath: /data
+              subPath: data
+            - name: license
+              mountPath: /minio.license
+              subPath: minio.license
+              readOnly: true
+          startupProbe:
+            httpGet:
+              port: s3
+              path: /minio/health/live
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 30
+          readinessProbe:
+            httpGet:
+              port: s3
+              path: /minio/health/ready
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 3
+          args:
+            - server
+            - --console-address
+            - :9001
+            - /data
+            - --license
+            - /minio.license
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: watchtower-objects
+        - name: license
+          secret:
+            secretName: watchtower-minio
+            items:
+              - key: minio.license
+                path: minio.license

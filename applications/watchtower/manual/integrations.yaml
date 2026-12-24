@@ -1,0 +1,116 @@
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: watchtower-sentry
+  namespace: watchtower
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=confirm,Delete=confirm
+spec:
+  refreshInterval: 12h
+  secretStoreRef:
+    name: onepassword
+    kind: ClusterSecretStore
+  target:
+    name: watchtower-sentry
+    creationPolicy: Owner
+    deletionPolicy: Retain
+  data:
+    - secretKey: Sentry__Dsn
+      remoteRef:
+        key: watchtower-sentry/dsn
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: watchtower-push
+  namespace: watchtower
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=confirm,Delete=confirm
+spec:
+  refreshInterval: 12h
+  secretStoreRef:
+    name: onepassword
+    kind: ClusterSecretStore
+  target:
+    name: watchtower-push
+    creationPolicy: Owner
+    deletionPolicy: Retain
+  data:
+    - secretKey: WebPush__PublicKey
+      remoteRef:
+        key: watchtower-push/publicKey
+    - secretKey: WebPush__PrivateKey
+      remoteRef:
+        key: watchtower-push/privateKey
+    - secretKey: WebPush__Subject
+      remoteRef:
+        key: watchtower-push/subject
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: watchtower-ebay
+  namespace: watchtower
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=confirm,Delete=confirm
+spec:
+  refreshInterval: 12h
+  secretStoreRef:
+    name: onepassword
+    kind: ClusterSecretStore
+  target:
+    name: watchtower-ebay
+    creationPolicy: Owner
+    deletionPolicy: Retain
+  data:
+    - secretKey: Ebay__ClientId
+      remoteRef:
+        key: watchtower-ebay/clientId
+    - secretKey: Ebay__ClientSecret
+      remoteRef:
+        key: watchtower-ebay/clientSecret
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: watchtower-ebay-webhook
+  namespace: watchtower
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=confirm,Delete=confirm
+spec:
+  refreshInterval: 12h
+  secretStoreRef:
+    name: onepassword
+    kind: ClusterSecretStore
+  target:
+    name: watchtower-ebay-webhook
+    creationPolicy: Owner
+    deletionPolicy: Retain
+  data:
+    - secretKey: Ebay__AccountDeletionEndpoint
+      remoteRef:
+        key: watchtower-ebay-webhook/endpoint
+    - secretKey: Ebay__AccountDeletionVerificationToken
+      remoteRef:
+        key: watchtower-ebay-webhook/verificationToken
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: watchtower-decider
+  namespace: watchtower
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=confirm,Delete=confirm
+spec:
+  refreshInterval: 12h
+  secretStoreRef:
+    name: onepassword
+    kind: ClusterSecretStore
+  target:
+    name: watchtower-decider
+    creationPolicy: Owner
+    deletionPolicy: Retain
+  data:
+    - secretKey: DECIDER_API_KEY
+      remoteRef:
+        key: watchtower-decider/apiKey

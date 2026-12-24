@@ -1,0 +1,6 @@
+dashboards:
+  watch:
+    title: Watchtower
+    namespace: watchtower
+    service: watchtower-web
+    port: 8080

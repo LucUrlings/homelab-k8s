@@ -1,0 +1,130 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: watchtower-web
+  namespace: watchtower
+spec:
+  selector:
+    app.kubernetes.io/name: watchtower-web
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: watchtower-web
+  namespace: watchtower
+spec:
+  replicas: 0
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: watchtower-web
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: watchtower-web
+        app.kubernetes.io/part-of: watchtower
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1654
+        runAsGroup: 1654
+        seccompProfile:
+          type: RuntimeDefault
+      terminationGracePeriodSeconds: 60
+      imagePullSecrets:
+        - name: ghcr-pull
+      containers:
+        - name: web
+          image: ghcr.io/sublevate/watchtower:latest
+          imagePullPolicy: Always
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+          ports:
+            - name: http
+              containerPort: 8080
+          envFrom:
+            - secretRef:
+                name: watchtower-sentry
+                optional: true
+            - secretRef:
+                name: watchtower-ebay
+                optional: true
+            - secretRef:
+                name: watchtower-s3
+                optional: false
+            - secretRef:
+                name: watchtower-push
+                optional: true
+            - configMapRef:
+                name: watchtower-worker-policies
+            - configMapRef:
+                name: watchtower-scheduling
+          env:
+            - name: ASPNETCORE_ENVIRONMENT
+              value: Production
+            - name: ASPNETCORE_HTTP_PORTS
+              value: "8080"
+            - name: AllowedHosts
+              value: watch.lucurlings.nl;localhost;127.0.0.1
+            - name: HEALTHCHECK_URL
+              value: http://127.0.0.1:8080/health
+            - name: ConnectionStrings__Postgres
+              valueFrom:
+                secretKeyRef:
+                  name: watchtower-postgres
+                  key: ConnectionStrings__Postgres
+            - name: Ebay__Enabled
+              value: "false"
+            - name: Ebay__Environment
+              value: Sandbox
+            - name: Infrastructure__Enabled
+              value: "true"
+            - name: CurrencyConversion__Endpoint
+              value: https://api.frankfurter.dev
+            - name: RabbitMqManagement__Endpoint
+              value: http://watchtower-rabbitmq:15672
+            - name: RabbitMqManagement__UserName
+              valueFrom:
+                secretKeyRef:
+                  name: watchtower-rabbitmq
+                  key: username
+            - name: RabbitMqManagement__Password
+              valueFrom:
+                secretKeyRef:
+                  name: watchtower-rabbitmq
+                  key: password
+            - name: RabbitMqManagement__VirtualHost
+              value: /
+          startupProbe:
+            httpGet:
+              port: http
+              path: /health
+              httpHeaders:
+                - name: Host
+                  value: localhost
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 30
+          readinessProbe:
+            httpGet:
+              port: http
+              path: /health
+              httpHeaders:
+                - name: Host
+                  value: localhost
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 3
