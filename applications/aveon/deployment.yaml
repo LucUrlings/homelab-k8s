@@ -1,0 +1,150 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: aveon
+  namespace: aveon
+spec:
+  replicas: 0
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: aveon
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: aveon
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1654
+        runAsGroup: 1654
+        fsGroup: 1654
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: prepare-web-root
+          image: ghcr.io/lucurlings/aveon:latest@sha256:7a25f14c352f0933dc9e5729743ae3c8dd4ea8198a0b649cfb495cdd2b09d762
+          imagePullPolicy: IfNotPresent
+          command:
+            - /bin/sh
+            - -ec
+            - cp -R /app/wwwroot/. /web/
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 128Mi
+          volumeMounts:
+            - name: web
+              mountPath: /web
+      containers:
+        - name: aveon
+          image: ghcr.io/lucurlings/aveon:latest@sha256:7a25f14c352f0933dc9e5729743ae3c8dd4ea8198a0b649cfb495cdd2b09d762
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: ASPNETCORE_ENVIRONMENT
+              value: Production
+            - name: AVEON_PUBLIC_URL
+              value: https://aveon.lucurlings.nl
+            - name: HOME
+              value: /home/app
+            - name: FlightApi__MaxConcurrentRequests
+              value: '5'
+            - name: FlightApi__MaxSchedulePages
+              value: '10'
+            - name: Redis__FlightApiOneWayTtlMinutes
+              value: '30'
+            - name: Redis__AirportDataTtlMinutes
+              value: '10080'
+            - name: Redis__ExploreRoutesTtlMinutes
+              value: '10080'
+            - name: Redis__HeroRoutesTtlMinutes
+              value: '43200'
+            - name: Redis__ExploreRoutesRetentionMinutes
+              value: '43200'
+            - name: Redis__HeroRoutesRetentionMinutes
+              value: '129600'
+            - name: Redis__SearchSessionTtlMinutes
+              value: '30'
+            - name: AirportCatalog__RefreshEnabled
+              value: 'true'
+            - name: AirportCatalog__SourceUrl
+              value: https://raw.githubusercontent.com/mborsetti/airportsdata/main/airportsdata/airports.csv
+            - name: AirportCatalog__RevisionApiUrl
+              value: https://api.github.com/repos/mborsetti/airportsdata/commits?path=airportsdata%2Fairports.csv&per_page=1
+            - name: AirportCatalog__RevisionDownloadUrlTemplate
+              value: https://raw.githubusercontent.com/mborsetti/airportsdata/{revision}/airportsdata/airports.csv
+            - name: AirportCatalog__RefreshAgeDays
+              value: '30'
+            - name: Search__AnonymousMaxSearchCombinations
+              value: '75'
+            - name: Search__UserMaxSearchCombinations
+              value: '200'
+            - name: Search__ExecutionTimeoutMinutes
+              value: '10'
+            - name: MultiDestinationSearch__Enabled
+              value: 'true'
+            - name: MultiDestinationSearch__AnonymousMaxProviderCalls
+              value: '25'
+            - name: MultiDestinationSearch__UserMaxProviderCalls
+              value: '100'
+            - name: MultiDestinationSearch__AdminMaxProviderCalls
+              value: '250'
+            - name: MultiDestinationSearch__ExecutionTimeoutMinutes
+              value: '10'
+            - name: MultiDestinationSearch__MaxActiveStates
+              value: '10000'
+            - name: MultiDestinationSearch__MaxEvaluatedStates
+              value: '500000'
+          resources:
+            requests:
+              cpu: 50m
+              memory: 192Mi
+            limits:
+              memory: 3Gi
+          startupProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 4
+            failureThreshold: 60
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 4
+            failureThreshold: 3
+          envFrom:
+            - secretRef:
+                name: aveon-config
+          volumeMounts:
+            - name: web
+              mountPath: /app/wwwroot
+            - name: keys
+              mountPath: /home/app/.aspnet/DataProtection-Keys
+      volumes:
+        - name: web
+          emptyDir:
+            sizeLimit: 256Mi
+        - name: keys
+          persistentVolumeClaim:
+            claimName: aveon-keys

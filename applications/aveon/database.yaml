@@ -1,0 +1,22 @@
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
+  name: aether-postgres-aveon
+  namespace: postgresql
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=confirm,Delete=confirm
+spec:
+  name: aveon
+  owner: aveon
+  cluster:
+    name: aether-postgres
+  ensure: present
+  databaseReclaimPolicy: retain
+  permissions:
+    connect:
+      - name: public
+        type: revoke
+      - name: aveon
+        type: grant
+      - name: cnpg_metrics_exporter
+        type: grant
