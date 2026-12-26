@@ -1,0 +1,107 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: minecraft
+  namespace: minecraft
+spec:
+  replicas: 0
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: minecraft
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: minecraft
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: minecraft
+        - name: scratch
+          emptyDir:
+            sizeLimit: 512Mi
+      terminationGracePeriodSeconds: 180
+      containers:
+        - name: minecraft
+          image: itzg/minecraft-server:latest@sha256:02421f88a3311e2906bf433ba1c883beb62961a997caaa0fb503855f047dd243
+          imagePullPolicy: Always
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: false
+            capabilities:
+              drop:
+                - ALL
+          ports:
+            - name: java
+              containerPort: 25565
+              protocol: TCP
+          env:
+            - name: EULA
+              value: "TRUE"
+            - name: VERSION
+              value: "26.3"
+            - name: TYPE
+              value: FABRIC
+            - name: MODRINTH_PROJECTS
+              value: |-
+                fabric-api
+                lithium
+                ferrite-core
+                krypton
+                journeymap
+            - name: MEMORY
+              value: 4096M
+            - name: MAX_PLAYERS
+              value: "10"
+            - name: ENABLE_WHITELIST
+              value: "true"
+            - name: ENFORCE_WHITELIST
+              value: "true"
+            - name: ONLINE_MODE
+              value: "true"
+            - name: ENABLE_RCON
+              value: "false"
+            - name: SERVER_NAME
+              value: Luc's server
+            - name: WHITELIST
+              valueFrom:
+                secretKeyRef:
+                  name: minecraft
+                  key: WHITELIST
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: scratch
+              mountPath: /tmp
+          startupProbe:
+            exec:
+              command:
+                - mc-health
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 90
+          readinessProbe:
+            exec:
+              command:
+                - mc-health
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 500m
+              memory: 4Gi
+            limits:
+              memory: 6Gi
