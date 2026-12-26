@@ -97,24 +97,33 @@ of the secret. Protect backups and update that copy whenever the secret rotates.
 | Client ID | Username in the Aether vault's `jellyfin-oidc` Login |
 | Client secret | Password of the same Login, mounted at `/etc/jellyfin-oidc/client-secret` |
 | Scopes | `openid profile email` |
-| Username claim | `sub` |
+| Username claim | `preferred_username` |
 | Scheme override | `https` with no port override |
 | New path | Enabled |
 | Callback | `https://jellyfin.lucurlings.nl/sso/OID/redirect/authentik` |
 | HTTPS, issuer and endpoint validation | Enabled |
 | Enable Authorization by Plugin | On after the Authentik mapping is active |
-| Preserve Existing Admin Permissions | On |
+| Preserve Existing Admin Permissions | Off after verifying the admin role |
 | Roles | `viewer` |
-| Admin Roles | Empty |
+| Admin Roles | `jellyfin-admin` |
 | Role Claim | `jellyfin.roles` |
 | Enable All Folders | Off |
 | Enable Role-Based Folder Access | On |
 | Default authentication provider override | Empty |
 
-The hashed subject keeps an identity separate from existing usernames. New
-users initially see a generated name. You can rename them in Jellyfin. Keep
-the original account link, username claim and Live TV role lists intact.
-Leave both Live TV defaults off and content download permissions unchanged.
+K0lin uses the username claim as both a link key and the initial name of new
+accounts. It can adopt an existing same-name local account. Keep username
+self-service disabled. Check new names against all local accounts and links
+without regard to case. Never reuse names. Before renaming an Authentik user,
+plan a corresponding link update against the original Jellyfin ID.
+
+For the switch from `sub`, match the existing subject to one active Authentik
+user and check the actual profile claim. Add that exact username as an alias
+for the original Jellyfin ID in the **same configuration update** as the claim
+change. Retain the old subject link for fallback. Two keys pointing at the
+same ID are one account. Keep the local admin name reserved in Authentik.
+Do not unlink, create a second user or change the issuer, subject mode,
+download permissions or Live TV role lists.
 
 ### Library access
 
@@ -122,14 +131,19 @@ Leave both Live TV defaults off and content download permissions unchanged.
    includes **Aether Jellyfin library roles** alongside the default profile
    mapping. Under **Directory → Groups → Jellyfin Full Access → Users**, add
    only the people who should see all libraries. Use direct membership.
-2. Keep a working local admin session open. Load the existing `authentik`
-   provider in **SSO Authentication**. Set the fields above. Under **Folder
+2. Verify the linked administrator receives `viewer` and `jellyfin-admin` from
+   direct membership in `authentik Admins`. Keep a local admin session open.
+   Migrate the existing `authentik` provider as described above. Under **Folder
    Role Mapping**, assign **Movies** and **Shows** to `viewer`. Assign **Books**
    and **Youtube Videos** to `extra-libraries`. Save and restart Jellyfin
    during a playback break as directed by the plugin.
-3. Sign in through Authentik in a private window. Verify an existing admin
-   keeps their admin rights and a regular account only sees Movies and Shows.
-   Both roles combine for full members. Membership alone never grants admin.
+3. Sign in through Authentik in a private window. Verify the original user ID,
+   admin access and history. Check a regular account sees Movies and Shows.
+   Full library access alone grants no administrator rights.
+
+Admin rights follow direct membership in `authentik Admins` on each SSO login.
+Removal does not immediately revoke existing sessions. Revoke active sessions
+and remove local admin rights explicitly if access must end immediately.
 
 K0lin applies these settings on SSO login. Password-only accounts keep their
 settings. Require `viewer` so a missing claim rejects the login before changing
