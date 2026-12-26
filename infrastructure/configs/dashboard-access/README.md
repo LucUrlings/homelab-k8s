@@ -38,14 +38,17 @@ saves a copy of that secret in its configuration. Update the plugin after a
 rotation. Treat configuration backups as sensitive.
 
 All authenticated users can sign in. A second `profile` mapping on the Jellyfin
-provider adds `jellyfin.roles`. Every user gets `viewer` and their existing
-hashed subject for Live TV. Only direct members of `Jellyfin Full Access`
-also get `extra-libraries`. The blueprint creates the group without admin
-privileges. Manage membership in Authentik. Keep this group independent
-of `authentik Admins` and leave it out of application access policies.
+provider adds `jellyfin.roles` alongside the standard `preferred_username`.
+Eligible accounts get `viewer` and the hashed subject used by Live TV.
+Direct members of `Jellyfin Full Access` get `extra-libraries`. Direct members
+of `authentik Admins` get `jellyfin-admin`. Keep both checks independent.
+Leave the library group out of application access policies.
 
-After the blueprint applies, configure [folder roles in Jellyfin](../../../applications/jellyfin/#library-access).
-Jellyfin administrators still manage admin rights locally.
+The mapping withholds roles for the reserved local administrator name and
+64-character hexadecimal account keys. Never issue or recycle a username
+that belongs to another Jellyfin user. After the blueprint applies, migrate
+[account links and permissions](../../../applications/jellyfin/#library-access)
+in the existing provider. The chart does not edit the Jellyfin database.
 
 ## Envoy OIDC dashboards
 

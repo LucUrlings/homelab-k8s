@@ -43,10 +43,19 @@ data:
         attrs:
           scope_name: profile
           expression: |
+            # K0lin can adopt a same-name account. Reserve the local admin
+            # name and the 64-hex namespace of existing subject links.
+            name = request.user.username.strip().casefold()
+            local_admin = {{ required "Set a reserved local Jellyfin admin name" $app.localAdminName | toJson }}.casefold()
+            is_subject = len(name) == 64 and all(c in "0123456789abcdef" for c in name)
+            if not name or name == local_admin or is_subject:
+                return {"jellyfin": {"roles": []}}
             # K0lin also uses this claim for existing per-subject Live TV rules.
             roles = ["viewer", request.user.uid]
             if request.user.groups.filter(name={{ $group | toJson }}).exists():
                 roles.append("extra-libraries")
+            if request.user.groups.filter(name={{ $.Values.adminGroup | toJson }}).exists():
+                roles.append("jellyfin-admin")
             return {"jellyfin": {"roles": roles}}
     {{- end }}
       - model: authentik_providers_oauth2.oauth2provider

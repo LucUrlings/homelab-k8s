@@ -71,6 +71,7 @@ nativeClients:
     callbackPath: /sso/OID/redirect/authentik
     allowAllAuthenticated: true
     fullLibraryGroup: Jellyfin Full Access
+    localAdminName: LucUrlings
 
 # HTTPRoutes exempt from Envoy OIDC. Dashboard routes never belong here.
 directRoutes:
