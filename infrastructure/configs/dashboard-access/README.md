@@ -29,13 +29,17 @@ during adoption. Verify both logins in a private window with an admin
 session still available for recovery. See the [recovery steps](../../../docs/architecture-decisions.md#007--reverse-proxy-and-authentication).
 
 Jellyfin uses the authorization code grant and the strict callback
-`https://jellyfin.lucurlings.nl/sso/OIDC/Callback/authentik`.
-The Authentik worker reads both fields of the Aether vault's `jellyfin-oidc` Login.
-The [Jellyfin ExternalSecret](../../../clusters/aether/jellyfin-oidc.yaml) reads only
-its password. The [Jellyfin plugin](../../../applications/jellyfin/#authentik-sign-in)
-reads the password from a mounted file. Keep the provider ID `authentik` stable.
-The `allowAllAuthenticated` flag allows regular users to reach the provider.
-Jellyfin requires an explicit account link while automatic account creation is off.
+`https://jellyfin.lucurlings.nl/sso/OID/redirect/authentik`.
+Keep the existing client, issuer and hashed user ID subject mode. The Authentik
+worker reads the `jellyfin-oidc` Login in the Aether vault. The
+[Jellyfin ExternalSecret](../../../clusters/aether/jellyfin-oidc.yaml) supplies
+the client secret for setup. [K0lin's SSO Authentication plugin](../../../applications/jellyfin/#authentik-sign-in)
+saves a copy of that secret in its configuration. Update the plugin after a
+rotation. Treat configuration backups as sensitive.
+
+All authenticated users can sign in. Jellyfin administrators grant library
+access and manage permissions. The Authentik administrator group does not
+grant Jellyfin administrator access.
 
 ## Envoy OIDC dashboards
 
@@ -109,9 +113,8 @@ and [Grafana](../../../clusters/aether/grafana.yaml) aligned with this default.
 
 Jellyfin uses the same Authentik browser session at sign-in. Its plugin
 creates a separate Jellyfin session and needs no offline access.
-On iPhone, choose Quick Connect in Jellyfin Mobile, open the
-[device authorization page](https://jellyfin.lucurlings.nl/sso/OIDC/QuickConnect/authentik)
-in Safari and enter the code shown on your own device.
+Use Jellyfin Web to verify this flow. The native iPhone client has a
+[reported crash with a custom SSO button](https://github.com/jellyfin/jellyfin-ios/issues/783).
 
 After both blueprints apply, use a fresh browser session to sign in.
 Check an authenticated action in Argo CD and Grafana after six minutes

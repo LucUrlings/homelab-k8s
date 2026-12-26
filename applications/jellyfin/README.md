@@ -62,83 +62,69 @@ Sync the full application to publish the HTTPS route. Confirm the Gateway report
 
 ## Authentik sign-in
 
-Use [aussierk's SSO-OIDC-Authentication v2.2.0.0](https://github.com/aussierk/jellyfin-plugin-oidc/releases/tag/v2.2.0.0)
-with Jellyfin 12.4. The plugin and account links live on `jellyfin-config`.
-Git manages the [Authentik registration](../../infrastructure/configs/dashboard-access/)
-and secret mount. Plugin installation and account linking are manual.
+Use [K0lin's SSO Authentication v5.1.1](https://github.com/K0lin/jellyfin-plugin-sso/releases/tag/v5.1.1)
+on Jellyfin 12.4. The plugin and its account links live on `jellyfin-config`.
+Git manages the [Authentik provider](../../infrastructure/configs/dashboard-access/)
+and mounts the 1Password secret for setup. The plugin persists its own copy
+of the secret. Protect backups and update that copy whenever the secret rotates.
 
-### Prepare and sync
+### Installation and migration
 
-1. Test local administrator sign-in. Keep that session open during setup. If the previous
-   **Single Sign-On** plugin is installed, uninstall it and remove its **lolerskatez**
-   repository in Dashboard → Plugins. Restart the deployment and confirm both are gone
-   before mounting the OIDC secret. Keep the configuration claim and users.
-2. Under **Dashboard → Plugins → Repositories**, add the [stable manifest](https://raw.githubusercontent.com/aussierk/jellyfin-plugin-oidc/main/manifest.json).
-   In **Catalog → Authentication**, verify the owner, plugin name and release before
-   installing. Review other releases before upgrading.
-3. After merge, wait for the `onepassword` and `dashboard-access` applications to sync.
-   Confirm the existing provider in Authentik lists the exact authorization redirect
-   `https://jellyfin.lucurlings.nl/sso/OIDC/Callback/authentik`.
-   The [native blueprint](../../infrastructure/configs/dashboard-access/#operations) may take time to apply.
-   Keep the existing provider and client ID.
-4. Wait for the secret before manually syncing Jellyfin in Argo CD. Review the diff
-   and leave pruning off. The new volume triggers a single-pod restart and loads
-   the installed plugin. This briefly interrupts playback.
+1. Confirm local administrator sign-in in a separate browser. Keep the password
+   form visible and preserve the original accounts and configuration claim.
+2. Add the [release manifest](https://raw.githubusercontent.com/k0lin/jellyfin-plugin-sso/manifest-release/manifest.json)
+   in **Dashboard → Plugins → Repositories**. Install **SSO Authentication** by
+   K0lin. Verify the GUID `505ce9d1-d916-42fa-86ca-673ef241d7df` and restart
+   Jellyfin to load the plugin when needed.
+3. Before removing the previous OIDC plugin, confirm the existing Authentik
+   identity has already signed into its linked account. Match the exact issuer,
+   client ID, claimed subject and local Jellyfin user ID. Transfer only the
+   verified link. Never use a pending link, an email or a username as proof of
+   identity. Keep both plugins' account data out of Git.
+4. Confirm the Authentik blueprint has applied the exact redirect URI below.
+   Configure K0lin and verify the saved identity link before trying a normal
+   login. Without a link the plugin may adopt a same-name user or create one.
+5. Retire the previous plugin, its repository and its managed login button.
+   Restart Jellyfin during a playback break. Leave the configuration volume,
+   old link file and existing local users intact.
 
-```bash
-kubectl -n jellyfin wait --for=create externalsecret/jellyfin-oidc --timeout=5m
-kubectl -n jellyfin wait --for=condition=Ready externalsecret/jellyfin-oidc --timeout=5m
-```
+### Provider settings
 
-After the sync, check the file as the service user without printing its contents.
-
-```bash
-kubectl -n jellyfin rollout status deployment/jellyfin --timeout=5m
-kubectl -n jellyfin exec deploy/jellyfin -- s6-setuidgid abc sh -c \
-  'test -r /etc/jellyfin-oidc/client-secret && test -s /etc/jellyfin-oidc/client-secret' &&
-  echo "Jellyfin can read the OIDC secret"
-```
-
-### Configure in Jellyfin
-
-Open **Dashboard → Plugins → SSO-OIDC-Authentication**.
-Before enabling the provider, set **Server Base URL** to `https://jellyfin.lucurlings.nl`.
-Keep the password form visible. Leave automatic branding enabled to add a web login button.
-
-- In **General**, turn off **Auto-create users**, **Migrate local users to SSO** and
-  **Link existing users by verified email**.
-- Under **Role Mappings**, turn off **Manage user policy** to preserve existing
-  permissions, administrator status and library access. Save these settings.
-- Under **Providers**, add the provider below. Leave display name sync, profile image
-  sync and trusted email linking off. Use **Test Connection**, then save.
-
-| Field | Value |
+| Setting | Value |
 | --- | --- |
-| Provider ID | `authentik` |
-| Display name | Authentik |
-| Issuer URL | `https://auth.lucurlings.nl/application/o/jellyfin/` |
-| Client ID | Username from the existing `jellyfin-oidc` Login in the Aether vault |
-| Client Secret | Leave blank |
-| Client Secret File | `/etc/jellyfin-oidc/client-secret` |
+| Provider | `authentik` |
+| OIDC endpoint | `https://auth.lucurlings.nl/application/o/jellyfin/` |
+| Client ID | Username in the Aether vault's `jellyfin-oidc` Login |
+| Client secret | Password of the same Login, mounted at `/etc/jellyfin-oidc/client-secret` |
 | Scopes | `openid profile email` |
-| Username Claim | `preferred_username` |
-| Role Claim Path | `groups` |
+| Username claim | `sub` |
+| Scheme override | `https` with no port override |
+| New path | Enabled |
+| Callback | `https://jellyfin.lucurlings.nl/sso/OID/redirect/authentik` |
+| HTTPS, issuer and endpoint validation | Enabled |
+| Manage authorization | Off |
+| Preserve administrator permissions | On |
+| Allowed and administrator roles | Empty |
+| Default authentication provider override | Empty |
 
-### Link one account
+The hashed subject keeps an identity separate from existing usernames. New
+users initially see a generated name and have no libraries. Give them a friendly
+name and library access in Jellyfin. The stored link continues to use the subject.
+K0lin writes Live TV permissions on every login, even when authorization
+management is off. Preserve existing Live TV grants only for the corresponding
+subject and keep both defaults off.
 
-In [General → Link Existing Accounts](https://github.com/aussierk/jellyfin-plugin-oidc/blob/v2.2.0.0/CONFIGURATION.md#linking-an-existing-account),
-select the existing Jellyfin user and Authentik. Enter the exact **IdP username**
-sent by Authentik. Confirm ownership first, since the next sign-in with that username
-claims the pending link. Choose **Link Account** and immediately sign in with that
-identity from a fresh private browser window. Check the original profile, history,
-administrator permissions and user count. Test the password login separately.
-Other local accounts keep their existing sign-in.
+Add the following form to the login disclaimer, preserving unrelated branding.
 
-For later onboarding, review access and library defaults before allowing automatic
-creation. The Authentik application accepts regular users. With policy management
-off, new accounts inherit Jellyfin's defaults.
+```html
+<form action="https://jellyfin.lucurlings.nl/sso/OID/start/authentik" method="get">
+  <button type="submit" class="raised block emby-button button-submit">Sign in with Authentik</button>
+</form>
+```
 
-To undo a link use **Remove Link** and revoke any unwanted sessions separately.
-To disable SSO, keep local sign-in working, disable the provider, remove the managed
-login button and save. Uninstall the plugin and remove its repository if retiring
-it. Restart the deployment. Keep both claims and the original accounts.
+Test in a private browser window. Verify the original profile, history and admin
+access, then sign in separately with a local password. The plugin documents
+support for web and Quick Connect. Direct sign-in in Jellyfin Mobile on iOS is
+unconfirmed. To roll back, use local admin sign-in, remove the form, disable
+K0lin, restore the previous provider callback and plugin, and verify the original
+link before enabling its button.

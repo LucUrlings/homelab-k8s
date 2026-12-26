@@ -68,7 +68,7 @@ nativeClients:
     refreshTokens: false
     title: Jellyfin
     launchPath: ""
-    callbackPath: /sso/OIDC/Callback/authentik
+    callbackPath: /sso/OID/redirect/authentik
     allowAllAuthenticated: true
 
 # HTTPRoutes exempt from Envoy OIDC. Dashboard routes never belong here.
