@@ -70,6 +70,7 @@ nativeClients:
     launchPath: ""
     callbackPath: /sso/OID/redirect/authentik
     allowAllAuthenticated: true
+    fullLibraryGroup: Jellyfin Full Access
 
 # HTTPRoutes exempt from Envoy OIDC. Dashboard routes never belong here.
 directRoutes:

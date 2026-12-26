@@ -25,6 +25,30 @@ data:
     {{- $renew := dig "refreshTokens" true $app }}
     {{- $url := printf "https://%s.%s" $slug $.Values.domain }}
     {{- $mount := printf "/blueprints/mounted/secret-%s-oidc" $slug }}
+    {{- if eq $slug "jellyfin" }}
+    {{- $group := required "Set a dedicated Jellyfin library group" $app.fullLibraryGroup }}
+    {{- if eq (lower (trim $group)) (lower (trim $.Values.adminGroup)) }}
+    {{- fail "Jellyfin library access requires a separate group from dashboard administration" }}
+    {{- end }}
+      - model: authentik_core.group
+        state: created
+        identifiers:
+          name: {{ $group | quote }}
+        attrs:
+          is_superuser: false
+      - model: authentik_providers_oauth2.scopemapping
+        id: jellyfin-library-roles
+        identifiers:
+          name: Aether Jellyfin library roles
+        attrs:
+          scope_name: profile
+          expression: |
+            # K0lin also uses this claim for existing per-subject Live TV rules.
+            roles = ["viewer", request.user.uid]
+            if request.user.groups.filter(name={{ $group | toJson }}).exists():
+                roles.append("extra-libraries")
+            return {"jellyfin": {"roles": roles}}
+    {{- end }}
       - model: authentik_providers_oauth2.oauth2provider
         id: {{ $slug }}-provider
         identifiers:
@@ -73,6 +97,9 @@ data:
             - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-openid]]
             - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-profile]]
             - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-email]]
+            {{- if eq $slug "jellyfin" }}
+            - !KeyOf jellyfin-library-roles
+            {{- end }}
             {{- if $renew }}
             - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-offline_access]]
             {{- end }}
