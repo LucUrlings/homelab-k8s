@@ -102,17 +102,42 @@ of the secret. Protect backups and update that copy whenever the secret rotates.
 | New path | Enabled |
 | Callback | `https://jellyfin.lucurlings.nl/sso/OID/redirect/authentik` |
 | HTTPS, issuer and endpoint validation | Enabled |
-| Manage authorization | Off |
-| Preserve administrator permissions | On |
-| Allowed and administrator roles | Empty |
+| Enable Authorization by Plugin | On after the Authentik mapping is active |
+| Preserve Existing Admin Permissions | On |
+| Roles | `viewer` |
+| Admin Roles | Empty |
+| Role Claim | `jellyfin.roles` |
+| Enable All Folders | Off |
+| Enable Role-Based Folder Access | On |
 | Default authentication provider override | Empty |
 
 The hashed subject keeps an identity separate from existing usernames. New
-users initially see a generated name and have no libraries. Give them a friendly
-name and library access in Jellyfin. The stored link continues to use the subject.
-K0lin writes Live TV permissions on every login, even when authorization
-management is off. Preserve existing Live TV grants only for the corresponding
-subject and keep both defaults off.
+users initially see a generated name. You can rename them in Jellyfin. Keep
+the original account link, username claim and Live TV role lists intact.
+Leave both Live TV defaults off and content download permissions unchanged.
+
+### Library access
+
+1. After `dashboard-access` syncs, check that the Jellyfin provider in Authentik
+   includes **Aether Jellyfin library roles** alongside the default profile
+   mapping. Under **Directory → Groups → Jellyfin Full Access → Users**, add
+   only the people who should see all libraries. Use direct membership.
+2. Keep a working local admin session open. Load the existing `authentik`
+   provider in **SSO Authentication**. Set the fields above. Under **Folder
+   Role Mapping**, assign **Movies** and **Shows** to `viewer`. Assign **Books**
+   and **Youtube Videos** to `extra-libraries`. Save and restart Jellyfin
+   during a playback break as directed by the plugin.
+3. Sign in through Authentik in a private window. Verify an existing admin
+   keeps their admin rights and a regular account only sees Movies and Shows.
+   Both roles combine for full members. Membership alone never grants admin.
+
+K0lin applies these settings on SSO login. Password-only accounts keep their
+settings. Require `viewer` so a missing claim rejects the login before changing
+the user's libraries. The plugin maps library IDs. Update `extra-libraries`
+when adding or recreating a private library. Leave **Enable All Folders** off
+because it applies to every SSO user.
+
+### Login button
 
 Add the following form to the login disclaimer, preserving unrelated branding.
 

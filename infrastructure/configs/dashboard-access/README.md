@@ -37,9 +37,15 @@ the client secret for setup. [K0lin's SSO Authentication plugin](../../../applic
 saves a copy of that secret in its configuration. Update the plugin after a
 rotation. Treat configuration backups as sensitive.
 
-All authenticated users can sign in. Jellyfin administrators grant library
-access and manage permissions. The Authentik administrator group does not
-grant Jellyfin administrator access.
+All authenticated users can sign in. A second `profile` mapping on the Jellyfin
+provider adds `jellyfin.roles`. Every user gets `viewer` and their existing
+hashed subject for Live TV. Only direct members of `Jellyfin Full Access`
+also get `extra-libraries`. The blueprint creates the group without admin
+privileges. Manage membership in Authentik. Keep this group independent
+of `authentik Admins` and leave it out of application access policies.
+
+After the blueprint applies, configure [folder roles in Jellyfin](../../../applications/jellyfin/#library-access).
+Jellyfin administrators still manage admin rights locally.
 
 ## Envoy OIDC dashboards
 
