@@ -10,7 +10,16 @@ spec:
   policyTypes:
     - Ingress
     - Egress
-  ingress: []
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: envoy-gateway-system
+          podSelector:
+            matchLabels:
+              gateway.lucurlings.nl/proxy: envoy
+      ports:
+        - {protocol: TCP, port: 5055}
   egress:
     - to:
         - namespaceSelector:

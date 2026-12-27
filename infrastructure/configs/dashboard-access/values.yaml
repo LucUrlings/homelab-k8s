@@ -75,8 +75,7 @@ nativeClients:
   seerr:
     title: Seerr
     adminGroup: Seerr Admins
-    # Private preview for authenticated users. No HTTPRoute.
-    privateOrigin: http://127.0.0.1:15055
+    launchPath: ""
     callbackPath: /login
     accountLinkPath: /profile/settings/linked-accounts
     refreshTokens: false
@@ -97,6 +96,7 @@ directRoutes:
   - {namespace: networking, name: redirect-to-https}
   - {namespace: lucurlings-nl, name: lucurlings-nl}
   - {namespace: authentik, name: authentik}
+  - {namespace: seerr, name: seerr}
   - {namespace: argocd, name: argocd}
   - {namespace: grafana, name: grafana}
   - {namespace: jellyfin, name: jellyfin}
