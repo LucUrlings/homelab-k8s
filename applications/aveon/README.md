@@ -1,39 +1,88 @@
 # Aveon
 
-Start with fresh PostgreSQL, Redis and ASP.NET Data Protection keys. Previous accounts, cookies and cached searches will not carry over. Both deployments start at zero. Syncing the draft can still provision the database, Secrets and two 1 GiB Longhorn claims.
+Aveon serves the website and API in one pod. Redis runs in its own pod. Kubernetes can place them together or on different nodes. Each has one replica, so a restart can interrupt service. Longhorn stores the ASP.NET Data Protection keys and Redis data on separate 1 GiB claims. Neither pod needs access to the media HDD.
 
-## Prepare
+The existing CloudNativePG cluster hosts a fresh `aveon` database. The application connects to the writable service over TLS. The web and API processes share the same application image. Its login is restricted to that database. No accounts, cookies or cached searches are imported.
 
-Merge the shared PostgreSQL prerequisites and check that the `aveon` role can access only its own application database. Populate these fields in the Aether vault.
+## Before merging
 
-| Item and field | Value |
-| --- | --- |
-| `aveon-postgres/password` | Same 40+ character random alphanumeric password used for the managed role |
-| `aveon/redisPassword` | Separate 40+ character random alphanumeric password for the Redis config and client |
-| `aveon/flightApiKey` | Flight API credential |
+The `onepassword` and `postgresql` Argo CD applications sync automatically. Merging adds a namespace to the Aether secret store allowlist and configures a login and two authentication rules on the shared PostgreSQL cluster. Restrict permission to create ExternalSecrets in the namespace to trusted administrators.
+
+Check that both instances are ready and replication is streaming. Check the available disk space and confirm you have a recent backup of Authentik. Both existence checks should return false. Stop and review any existing database or role before proceeding.
 
 ```sh
-kubectl -n postgresql get databases.postgresql.cnpg.io aether-postgres-aveon -o yaml
-kubectl -n aveon get pvc
+kubectl cnpg status aether-postgres -n postgresql
+PRIMARY=$(kubectl -n postgresql get clusters.postgresql.cnpg.io aether-postgres -o jsonpath='{.status.currentPrimary}')
+kubectl -n postgresql exec "$PRIMARY" -c postgres -- df -h /var/lib/postgresql/data
+kubectl -n postgresql exec "$PRIMARY" -c postgres -- psql -X -d postgres -c "
+  SELECT EXISTS (SELECT FROM pg_database WHERE datname='aveon') AS db_exists,
+         EXISTS (SELECT FROM pg_roles WHERE rolname='aveon') AS role_exists;"
 ```
 
-## Launch
+Check the **Aether** vault for these items first. Create any that are missing. Use a Login named `aveon-postgres` with username `aveon` and a Secure Note named `aveon`. Use two different, randomly generated 48-character passwords containing letters and digits only. Keep the two custom fields at the top level and match the spelling exactly.
 
-1. Confirm both claims are bound. Set the Redis deployment in `redis.yaml` to one replica in Git. Wait for the authenticated readiness probe. The ingress policy permits only Aveon pods in this namespace. Redis retains its append-only log across restarts.
-2. Review the Compose defaults for search budgets and airport catalog refresh. Check the initial provider costs before allowing traffic. Set the application in `deployment.yaml` to one replica in Git. Its startup initializes the database schema and roles.
-3. The init container copies the bundled web assets into writable temporary storage so the non-root entrypoint can render the site for `https://aveon.lucurlings.nl`. Verify `/` and `/sitemap.xml` on `aveon:8080`. Confirm the public URL, initial administrator access, a small search and Redis caching before opening the route.
-4. Verify a login cookie survives a pod restart and the application writes keys to the mounted Data Protection directory. Restrict access to that volume. To roll back, close the route and set Aveon to zero before stopping Redis. Preserve the claims and database.
+| Item | Field | Value |
+| --- | --- | --- |
+| `aveon-postgres` | `password` | PostgreSQL password for `aveon` |
+| `aveon` | `redisPassword` | Redis password, concealed |
+| `aveon` | `flightApiKey` | New FlightAPI key, concealed |
 
-When rotating the Redis password, stop Aveon, wait for both Secrets to refresh, restart Redis and then restart the app. A running Redis server reads the password at startup.
+## Start privately
 
-## Release controls
+1. After merge, check that PostgreSQL has reconciled the `aveon` role, both instances are ready and Authentik sign-in still works.
 
-The parent app tracks `main`. This child requires a manual sync and reads only top-level YAML. Review the diff before syncing, including resources that can be created while replicas are zero. Sync again after each intentional change in Git. Leave automatic pruning off during recovery.
+   ```sh
+   kubectl -n argocd wait --for=create application/aveon --timeout=5m
+   kubectl -n argocd get applications onepassword postgresql aveon
+   kubectl -n postgresql wait --for=create externalsecret/aveon-postgres --timeout=5m
+   kubectl -n postgresql wait --for=condition=Ready externalsecret/aveon-postgres --timeout=3m
+   kubectl -n postgresql get clusters.postgresql.cnpg.io aether-postgres -o json | jq '.status | {readyInstances, managedRolesStatus}'
+   PRIMARY=$(kubectl -n postgresql get clusters.postgresql.cnpg.io aether-postgres -o jsonpath='{.status.currentPrimary}')
+   kubectl -n postgresql exec "$PRIMARY" -c postgres -- psql -X -d postgres -c "
+     SELECT rolname, rolcanlogin, rolsuper, rolcreatedb, rolcreaterole, rolreplication
+     FROM pg_roles WHERE rolname='aveon';"
+   ```
 
-Review the shared application prerequisites before the first sync. This namespace needs the `onepassword` store. Check the ExternalSecret conditions before starting a workload.
+   Expect one `aveon` row with only `rolcanlogin` true. If the role is still pending, let the operator reconcile it before starting the database.
 
-### Optional public access
+2. In Argo CD, select **aveon → Sync** and deselect only **Deployment/aveon**. Keep **Deployment/aveon-redis** selected. Sync without pruning. This creates the database, secrets, persistent claims and Redis. Check that the database is applied, both claims are bound, Redis is ready and there is no public route.
 
-Proposed hostnames are `aveon.lucurlings.nl`. Test public pages and application authentication, disable unintended registration and check API usage limits.
+   ```sh
+   kubectl -n postgresql wait --for=jsonpath='{.status.applied}'=true databases.postgresql.cnpg.io/aether-postgres-aveon --timeout=3m
+   kubectl -n aveon wait --for=condition=Ready externalsecret/aveon-config externalsecret/aveon-redis --timeout=3m
+   kubectl -n aveon rollout status deployment/aveon-redis --timeout=3m
+   kubectl -n aveon wait --for=jsonpath='{.status.phase}'=Bound pvc/aveon-keys pvc/aveon-redis --timeout=3m
+   kubectl -n aveon get pvc,httproute
+   ```
 
-After private testing, add `gateway.lucurlings.nl/allow: "true"` to the managed namespace labels in the Argo CD Application and move `exposure/route.yaml` beside `service.yaml` in a reviewed change. Sync and check `Accepted` and `ResolvedRefs`. Verify an anonymous client sees only the intended pages. To close public access, remove the route from Git and explicitly prune that HTTPRoute before removing the label.
+3. Sync the full Aveon application without pruning. Aveon applies its schema migrations and creates the application roles on startup. The first registered account gets the ordinary User role. Aveon uses its own credentials and does not inherit any Authentik group permissions.
+
+   ```sh
+   kubectl -n aveon rollout status deployment/aveon --timeout=5m
+   kubectl -n aveon get pods -o wide
+   kubectl -n aveon port-forward --address 127.0.0.1 svc/aveon 18080:8080
+   ```
+
+4. In a second terminal, check the website, anonymous API response and cookie flags without loading the frontend. A cookie-free logout request should expire the ASP.NET Identity application cookie. Simulate the proxy's HTTPS header and print only the check result.
+
+   ```sh
+   curl -qfsS -o /dev/null -w 'Website %{http_code}\n' http://127.0.0.1:18080/
+   curl -qfsS http://127.0.0.1:18080/sitemap.xml | grep -F '<loc>https://aveon.lucurlings.nl/</loc>'
+   curl -qfsS http://127.0.0.1:18080/api/v1/auth/me | jq -e '.isAuthenticated == false'
+   curl -qfsS -X POST -D - -o /dev/null -H 'X-Forwarded-Proto: https' http://127.0.0.1:18080/api/v1/auth/logout |
+     awk 'tolower($0) ~ /^set-cookie: \.aspnetcore\.identity\.application=/ && tolower($0) ~ /; *secure(;|[[:space:]]|$)/ {ok=1} END {print ok ? "Secure cookie detected" : "Check failed"; exit !ok}'
+   ```
+
+5. Opening the website in a browser can consume FlightAPI credits even before a manual search. Review provider limits first. Then test registration, login, a small search and Redis caching on [localhost](http://127.0.0.1:18080/). Check that the login survives a restart. Reconnect the port forward if the pod changes.
+
+## Public access after testing
+
+The Argo CD application reads only top-level YAML. Keep the route under `exposure/` until testing is complete. The public site will use Aveon's own login and open registration. Check anonymous usage limits before publishing.
+
+The pinned app uses `SameAsRequest` for cookies. Envoy terminates TLS and supplies `X-Forwarded-Proto`. The [ASP.NET forwarding option](https://learn.microsoft.com/en-us/aspnet/core/host-and-deploy/proxy-load-balancer?view=aspnetcore-10.0#forward-the-scheme-for-linux-and-non-iis-reverse-proxies) accepts forwarded headers without restricting senders. Keep the web service internal and enforce its NetworkPolicy allowing traffic only from the Envoy proxy pods. Repeat the cookie check through the public HTTPS address without supplying a forwarded header. Verify the actual sign-in cookie has `Secure` and `HttpOnly` in browser developer tools.
+
+In a separate reviewed change, move the route to the top level, add the gateway allow label to the managed namespace and add the Aveon route to `directRoutes` in the dashboard-access chart. Check the direct route policy and the application namespace metadata in Git. Sync Aveon so Argo CD labels the namespace and creates the route. Verify route acceptance, HTTPS, login cookies and regular user permissions.
+
+## Maintenance
+
+Stop Aveon before rotating passwords. Wait for the corresponding secrets in each namespace to refresh. Restart Redis if its password changed, then start Aveon again. To withdraw public access, remove the route before its direct access policy. Preserve the claims, database and credentials during rollback.

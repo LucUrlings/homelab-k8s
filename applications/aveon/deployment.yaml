@@ -4,7 +4,7 @@ metadata:
   name: aveon
   namespace: aveon
 spec:
-  replicas: 0
+  replicas: 1
   strategy:
     type: Recreate
   selector:
@@ -61,6 +61,9 @@ spec:
           env:
             - name: ASPNETCORE_ENVIRONMENT
               value: Production
+            # Envoy terminates HTTPS. Keep the Envoy-only ingress policy in place.
+            - name: ASPNETCORE_FORWARDEDHEADERS_ENABLED
+              value: "true"
             - name: AVEON_PUBLIC_URL
               value: https://aveon.lucurlings.nl
             - name: HOME

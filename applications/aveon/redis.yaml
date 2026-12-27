@@ -81,7 +81,7 @@ metadata:
   name: aveon-redis
   namespace: aveon
 spec:
-  replicas: 0
+  replicas: 1
   strategy:
     type: Recreate
   selector:

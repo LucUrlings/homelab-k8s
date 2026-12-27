@@ -14,9 +14,9 @@ spec:
   databaseReclaimPolicy: retain
   permissions:
     connect:
-      - name: public
-        type: revoke
       - name: aveon
         type: grant
       - name: cnpg_metrics_exporter
         type: grant
+      - name: public
+        type: revoke

@@ -10,6 +10,7 @@ spec:
         - external-secrets
         - cert-manager
         - grafana
+        - aveon
         - postgresql
         - authentik
         - argocd
