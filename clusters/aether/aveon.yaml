@@ -33,3 +33,4 @@ spec:
     managedNamespaceMetadata:
       labels:
         pod-security.kubernetes.io/enforce: restricted
+        gateway.lucurlings.nl/allow: "true"
