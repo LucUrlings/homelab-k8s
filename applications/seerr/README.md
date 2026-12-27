@@ -8,7 +8,13 @@ mounting the HDD.
 [Seerr](https://seerr.lucurlings.nl) handles Jellyfin and Authentik sign-in.
 Envoy terminates TLS and forwards requests to port 5055. The `direct-seerr`
 policy preserves the application's cookies and both login methods. The
-network policy limits ingress to the Envoy proxy pods.
+network policy allows TCP 5055 from the Envoy proxy pods and the Jellyfin
+pods in the `jellyfin` namespace.
+
+After syncing the Seerr network policy, set **Seerr URL** in SeerrFin to
+`http://seerr.seerr.svc.cluster.local:5055` and **External Seerr URL** to
+`https://seerr.lucurlings.nl`. Save and reopen the plugin settings to load
+the Radarr and Sonarr server lists. Keep Seerr's own Application URL on HTTPS.
 
 The pinned [OIDC preview](https://github.com/seerr-team/seerr/tree/0aa680565233bcfd67bfa4bce5b12f9f89f134da)
 has its own database migrations. Back up the configuration and database
@@ -90,8 +96,9 @@ Seerr manages permissions locally, independently of `Seerr Admins`.
 
 ## Recovery
 
-To take the site offline, delete only the `seerr` HTTPRoute in the
-`seerr` namespace. Manual sync keeps it offline until the next sync.
+To take the public site offline, delete only the `seerr` HTTPRoute in the
+`seerr` namespace. Jellyfin can still reach Seerr internally. Manual sync
+keeps the public route offline until the next sync.
 Use the private port forward to troubleshoot and keep the claim intact.
 
 Stop the writer with `kubectl -n seerr scale deployment/seerr --replicas=0`.
