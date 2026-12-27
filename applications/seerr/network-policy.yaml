@@ -18,6 +18,12 @@ spec:
           podSelector:
             matchLabels:
               gateway.lucurlings.nl/proxy: envoy
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: jellyfin
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: jellyfin
       ports:
         - {protocol: TCP, port: 5055}
   egress:
