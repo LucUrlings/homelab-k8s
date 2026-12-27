@@ -2,7 +2,7 @@
 
 [values.yaml](values.yaml) defines two sets of Authentik registrations.
 Each client has a confidential OIDC provider. Infrastructure dashboards
-require `authentik Admins`. Jellyfin controls which Authentik identities can sign in.
+require the named app's administrator group. Jellyfin permits regular viewers.
 The worker reads two blueprints and their credentials from mounted
 Kubernetes volumes. External Secrets reads the credentials from the
 Aether vault.
@@ -15,7 +15,7 @@ Aether vault.
 ## Native OIDC applications
 
 The native blueprint matches providers by the existing client ID,
-applications by slug and group bindings by target and group. The
+applications by slug and group bindings by target and order. The
 `argocd-oidc` and `grafana-oidc` items supply the same username and
 password fields to Authentik and the respective application. Keep these
 IDs stable. Changing one can create a second provider. Edit these
@@ -41,7 +41,7 @@ All authenticated users can sign in. A second `profile` mapping on the Jellyfin
 provider adds `jellyfin.roles` alongside the standard `preferred_username`.
 Eligible accounts get `viewer` and the hashed subject used by Live TV.
 Direct members of `Jellyfin Full Access` get `extra-libraries`. Direct members
-of `authentik Admins` get `jellyfin-admin`. Keep both checks independent.
+of `Jellyfin Admins` get `jellyfin-admin`. Keep both checks independent.
 Leave the library group out of application access policies.
 
 The mapping withholds roles for the reserved local administrator name and
@@ -52,7 +52,23 @@ in the existing provider. The chart does not edit the Jellyfin database.
 
 ## Envoy OIDC dashboards
 
-Only the members of `authentik Admins` may use these routes. Envoy
+Each dashboard requires its own `adminGroup` from [values.yaml](values.yaml).
+For example, opening Radarr requires `Radarr Admins`, and membership in
+`Sonarr Admins` alone does not grant Radarr access. Argo CD and Grafana also
+require their own groups in both Authentik and the application settings.
+Reserve `authentik Admins` for managing Authentik. Authentik superusers
+can change group memberships, so protect those accounts separately.
+
+Before switching, assign the intended operator directly to each group
+and check their profile contains the group names. Keep kubectl available.
+Use standalone groups without superuser rights, parents, children or roles.
+Blueprints create missing groups but leave membership to the operator.
+Each protected app has one group binding at order 0. Match on application
+and order to update the existing binding without leaving the old one active.
+Reauthenticate and verify access after deployment. Revoke existing sessions
+separately where an immediate access change is required.
+
+Envoy
 checks the issuer, audience, signature and group on the ID token.
 The Gateway denies requests if the route policy is missing. Each
 ReferenceGrant names one Service and permits references from HTTPRoutes
