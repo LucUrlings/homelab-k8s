@@ -52,8 +52,8 @@ in the existing provider. The chart does not edit the Jellyfin database.
 
 The [Seerr preview](../../../applications/seerr/) registers a separate
 `seerr-oidc` Login in the Aether vault. Sync it before rolling the Authentik
-worker. Only `Seerr Admins` may use this client during owner setup. Its two
-strict loopback redirects are for sign-in and account linking. The app is
+worker. After owner setup, all Authentik users can join the private trial.
+The two strict loopback redirects support login and account linking. The app is
 hidden from the launcher. Seerr stores its own permissions and a copy of
 the client secret. Update both ends during rotation.
 

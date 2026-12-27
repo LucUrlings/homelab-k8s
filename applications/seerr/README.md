@@ -69,6 +69,11 @@ page first. A normal OIDC login can create a separate account. This preview
 keeps administrator rights in Seerr. Check the owner ID, a regular user's
 request-only permissions and the login flow privately before exposing anything.
 
+After linking the owner, allow all Authentik users to sign in and enable
+new OIDC accounts. Test with a regular user. Their request should stay
+pending and they should have no approval or admin rights. Seerr manages
+permissions locally, independently of membership in `Seerr Admins`.
+
 Keep the application private until a separate reviewed release for
 `seerr.lucurlings.nl`. Preserve the session cookies and verify the HTTPS
 callbacks, trusted proxy and gateway policy before opening access.

@@ -57,7 +57,7 @@ dashboards:
     service: sabnzbd
     port: 8080
 
-# Jellyfin handles its own permissions. The other native clients remain admin-only.
+# Jellyfin handles its own permissions. Argo CD and Grafana remain admin-only.
 # Only the two adopted registrations retain their original OAuth grants.
 nativeClients:
   grafana:
@@ -75,12 +75,12 @@ nativeClients:
   seerr:
     title: Seerr
     adminGroup: Seerr Admins
-    # Owner-only, private preview. No HTTPRoute.
+    # Private preview for authenticated users. No HTTPRoute.
     privateOrigin: http://127.0.0.1:15055
     callbackPath: /login
     accountLinkPath: /profile/settings/linked-accounts
     refreshTokens: false
-    allowAllAuthenticated: false
+    allowAllAuthenticated: true
   jellyfin:
     # The plugin exchanges a login for a Jellyfin session.
     refreshTokens: false
