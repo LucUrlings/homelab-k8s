@@ -4,9 +4,9 @@ Aveon serves the website and API in one pod. Redis runs in its own pod. Kubernet
 
 The existing CloudNativePG cluster hosts a fresh `aveon` database. The application connects to the writable service over TLS. The web and API processes share the same application image. Its login is restricted to that database. No accounts, cookies or cached searches are imported.
 
-## Before merging
+## Before a fresh install
 
-The `onepassword` and `postgresql` Argo CD applications sync automatically. Merging adds a namespace to the Aether secret store allowlist and configures a login and two authentication rules on the shared PostgreSQL cluster. Restrict permission to create ExternalSecrets in the namespace to trusted administrators.
+The `onepassword` and `postgresql` Argo CD applications sync automatically. They allow the Aveon namespace to use the Aether secret store and configure a login and two authentication rules on the shared PostgreSQL cluster. Restrict permission to create ExternalSecrets in the namespace to trusted administrators.
 
 Check that both instances are ready and replication is streaming. Check the available disk space and confirm you have a recent backup of Authentik. Both existence checks should return false. Stop and review any existing database or role before proceeding.
 
@@ -29,7 +29,9 @@ Check the **Aether** vault for these items first. Create any that are missing. U
 
 ## Start privately
 
-1. After merge, check that PostgreSQL has reconciled the `aveon` role, both instances are ready and Authentik sign-in still works.
+Aveon syncs manually. For a fresh install, keep **HTTPRoute/aveon** deselected through both private syncs. If that route already exists, deselecting it leaves it online. Withdraw it first if you need private testing.
+
+1. Check that PostgreSQL has reconciled the `aveon` role, both instances are ready and Authentik sign-in still works.
 
    ```sh
    kubectl -n argocd wait --for=create application/aveon --timeout=5m
@@ -45,7 +47,7 @@ Check the **Aether** vault for these items first. Create any that are missing. U
 
    Expect one `aveon` row with only `rolcanlogin` true. If the role is still pending, let the operator reconcile it before starting the database.
 
-2. In Argo CD, select **aveon → Sync** and deselect only **Deployment/aveon**. Keep **Deployment/aveon-redis** selected. Sync without pruning. This creates the database, secrets, persistent claims and Redis. Check that the database is applied, both claims are bound, Redis is ready and there is no public route.
+2. In Argo CD, select **aveon → Sync** and deselect **Deployment/aveon** and **HTTPRoute/aveon**. Keep **Deployment/aveon-redis** selected. Sync without pruning. Check that the database is applied, both claims are bound, Redis is ready and there is no public route.
 
    ```sh
    kubectl -n postgresql wait --for=jsonpath='{.status.applied}'=true databases.postgresql.cnpg.io/aether-postgres-aveon --timeout=3m
@@ -55,7 +57,7 @@ Check the **Aether** vault for these items first. Create any that are missing. U
    kubectl -n aveon get pvc,httproute
    ```
 
-3. Sync the full Aveon application without pruning. Aveon applies its schema migrations and creates the application roles on startup. The first registered account gets the ordinary User role. Aveon uses its own credentials and does not inherit any Authentik group permissions.
+3. Sync again without pruning, excluding only **HTTPRoute/aveon**. Aveon applies its schema migrations and creates the application roles on startup. The first registered account gets the ordinary User role. Aveon uses its own credentials and does not inherit any Authentik group permissions.
 
    ```sh
    kubectl -n aveon rollout status deployment/aveon --timeout=5m
@@ -77,11 +79,19 @@ Check the **Aether** vault for these items first. Create any that are missing. U
 
 ## Public access after testing
 
-The Argo CD application reads only top-level YAML. Keep the route under `exposure/` until testing is complete. The public site will use Aveon's own login and open registration. Check anonymous usage limits before publishing.
+[Aveon](https://aveon.lucurlings.nl) handles login and open registration. The `direct-aveon` policy applies only to its HTTPS route. Anonymous requests can consume FlightAPI credits. The per-search limits and Redis cache do not set a daily spending cap.
+
+Wait for the parent application to apply the Aveon namespace label configuration and for `dashboard-access` to create `direct-aveon`. Sync Aveon without pruning, including **HTTPRoute/aveon**. Check for the namespace label, `Accepted=True` and `ResolvedRefs=True` on the HTTPS listener, and an anonymous API response.
+
+```sh
+kubectl get namespace aveon -L gateway.lucurlings.nl/allow
+kubectl -n aveon get httproute aveon -o json | jq '.status.parents[] | {parentRef,conditions}'
+kubectl -n aveon get securitypolicy.gateway.envoyproxy.io direct-aveon -o yaml
+curl -qfsS -o /dev/null -w 'Website %{http_code}\n' https://aveon.lucurlings.nl/
+curl -qfsS https://aveon.lucurlings.nl/api/v1/auth/me | jq -e '.isAuthenticated == false'
+```
 
 The pinned app uses `SameAsRequest` for cookies. Envoy terminates TLS and supplies `X-Forwarded-Proto`. The [ASP.NET forwarding option](https://learn.microsoft.com/en-us/aspnet/core/host-and-deploy/proxy-load-balancer?view=aspnetcore-10.0#forward-the-scheme-for-linux-and-non-iis-reverse-proxies) accepts forwarded headers without restricting senders. Keep the web service internal and enforce its NetworkPolicy allowing traffic only from the Envoy proxy pods. Repeat the cookie check through the public HTTPS address without supplying a forwarded header. Verify the actual sign-in cookie has `Secure` and `HttpOnly` in browser developer tools.
-
-In a separate reviewed change, move the route to the top level, add the gateway allow label to the managed namespace and add the Aveon route to `directRoutes` in the dashboard-access chart. Check the direct route policy and the application namespace metadata in Git. Sync Aveon so Argo CD labels the namespace and creates the route. Verify route acceptance, HTTPS, login cookies and regular user permissions.
 
 ## Maintenance
 

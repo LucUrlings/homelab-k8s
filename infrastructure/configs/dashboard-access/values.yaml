@@ -100,3 +100,4 @@ directRoutes:
   - {namespace: argocd, name: argocd}
   - {namespace: grafana, name: grafana}
   - {namespace: jellyfin, name: jellyfin}
+  - {namespace: aveon, name: aveon}
