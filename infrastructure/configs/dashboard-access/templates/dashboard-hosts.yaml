@@ -1,0 +1,44 @@
+{{- $hosts := list }}
+{{- range $slug, $_ := .Values.dashboards }}
+{{- $hosts = append $hosts (printf "%s.%s" $slug $.Values.domain) }}
+{{- end }}
+# Keep the old namespace boundary for dashboard names on the shared listener.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: dashboard-hosts.lucurlings.nl
+  annotations:
+    argocd.argoproj.io/sync-wave: "-4"
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["gateway.networking.k8s.io"]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["httproutes"]
+  matchConditions:
+    - name: shared-https
+      expression: >-
+        request.namespace != '{{ .Release.Namespace }}' &&
+        has(object.spec.parentRefs) && object.spec.parentRefs.exists(p,
+          p.name == 'envoy' &&
+          (!has(p.group) || p.group == 'gateway.networking.k8s.io') &&
+          (!has(p.kind) || p.kind == 'Gateway') &&
+          (has(p.namespace) ? p.namespace : request.namespace) == 'networking' &&
+          (!has(p.sectionName) || p.sectionName == 'https'))
+  validations:
+    - expression: >-
+        has(object.spec.hostnames) && size(object.spec.hostnames) > 0 &&
+        object.spec.hostnames.all(h, !h.startsWith('*.') && !(h in {{ $hosts | toJson }}))
+      message: Only {{ .Release.Namespace }} may claim dashboard hosts. Other HTTPS routes must list exact, non-dashboard hosts.
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: dashboard-hosts.lucurlings.nl
+  annotations:
+    argocd.argoproj.io/sync-wave: "-3"
+spec:
+  policyName: dashboard-hosts.lucurlings.nl
+  validationActions: [Deny]

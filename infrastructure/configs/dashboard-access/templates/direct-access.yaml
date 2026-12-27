@@ -1,0 +1,21 @@
+{{- range $route := .Values.directRoutes }}
+{{- if and (eq $route.namespace $.Release.Namespace) (hasPrefix "dashboard-" $route.name) }}
+{{- fail "Dashboard routes cannot be exempt from Envoy OIDC" }}
+{{- end }}
+---
+# These routes handle authentication themselves, serve the website or redirect to HTTPS.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: SecurityPolicy
+metadata:
+  name: direct-{{ $route.name }}
+  namespace: {{ $route.namespace }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: {{ $route.name }}
+  authorization:
+    defaultAction: Allow
+{{- end }}

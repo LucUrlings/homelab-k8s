@@ -1,0 +1,43 @@
+# Bind the existing media directory on the NUC. Capacity is for binding only.
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: radarr-library-local
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=confirm,Delete=confirm
+spec:
+  capacity:
+    storage: 1Ti
+  accessModes:
+    - ReadWriteOnce
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ''
+  claimRef:
+    name: radarr-library-local
+    namespace: radarr
+  local:
+    path: /var/mnt/storage/library
+  nodeAffinity:
+    required:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - key: kubernetes.io/hostname
+              operator: In
+              values:
+                - aether-02
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: radarr-library-local
+  namespace: radarr
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=confirm,Delete=confirm
+spec:
+  storageClassName: ''
+  volumeName: radarr-library-local
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Ti
