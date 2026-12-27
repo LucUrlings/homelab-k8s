@@ -9,7 +9,7 @@ Aether vault.
 
 | Clients | Blueprint | Where login is handled |
 | --- | --- | --- |
-| Grafana, Argo CD and Jellyfin | `native-oidc` | Each application's existing OIDC integration |
+| Grafana, Argo CD, Jellyfin and the private Seerr preview | `native-oidc` | Each application's existing OIDC integration |
 | Longhorn, Hubble, Prometheus, Alertmanager, Sonarr, Radarr, Prowlarr and SABnzbd | `dashboard-oidc` | Envoy on each dashboard route |
 
 ## Native OIDC applications
@@ -49,6 +49,13 @@ The mapping withholds roles for the reserved local administrator name and
 that belongs to another Jellyfin user. After the blueprint applies, migrate
 [account links and permissions](../../../applications/jellyfin/#library-access)
 in the existing provider. The chart does not edit the Jellyfin database.
+
+The [Seerr preview](../../../applications/seerr/) registers a separate
+`seerr-oidc` Login in the Aether vault. Sync it before rolling the Authentik
+worker. Only `Seerr Admins` may use this client during owner setup. Its two
+strict loopback redirects are for sign-in and account linking. The app is
+hidden from the launcher. Seerr stores its own permissions and a copy of
+the client secret. Update both ends during rotation.
 
 ## Envoy OIDC dashboards
 

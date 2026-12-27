@@ -1,23 +1,81 @@
 # Seerr
 
-One writer with a `Recreate` rollout. Internal address `http://seerr.seerr.svc.cluster.local:5055`. The image digest is a review candidate. Match it to the original build before opening an existing database, especially if the tag is `latest`.
+Run one writer on either node. The 2 GiB Longhorn claim at `/app/config`
+stores SQLite, settings, sessions and integration credentials. Media stays
+on the NUC. Seerr reaches the media apps over their internal APIs without
+mounting the HDD.
 
-## Restore and start
+This is a private trial of the pinned [OIDC preview](https://github.com/seerr-team/seerr/tree/0aa680565233bcfd67bfa4bce5b12f9f89f134da).
+The preview has its own database migrations. Keep the previous backup
+untouched and start fresh. Review the image revision before any update.
 
-1. Check the image and storage, then manually sync the Argo CD application with the deployment at zero. Verify the `seerr-config` Longhorn claim (2Gi) is bound.
-2. With the old app stopped, copy the contents of `appdata/seerr/` into the root of that claim. Keep the original archive intact, include hidden files and any SQLite WAL and SHM files, and verify the copy. The pod mounts this at `/app/config`. Confirm the restored directory is writable by UID and GID 1000.
-3. After the restore, change `replicas` to one in Git and sync. Use `kubectl -n seerr port-forward svc/seerr 18080:5055` to test locally. Keep credentials and recovered config outside Git.
+## Private setup
 
-Keep the full `/app/config` tree, including the SQLite database, settings, users and request history. Run as the image's node user (1000). Reconnect Jellyfin at `http://jellyfin.jellyfin.svc.cluster.local:8096`. Configure Sonarr at `sonarr.sonarr.svc.cluster.local:8989` and Radarr at `radarr.radarr.svc.cluster.local:7878` using private API keys. Verify sign-in as a regular user and check request permissions, profiles and root folders before approving a test request. Keep both former hostnames.
+Argo CD registers a manual application. The first sync starts a new server.
+This change installs no HTTPRoute and does not allow the namespace to attach
+one. Stop if a previous Seerr namespace or claim already exists.
 
-To roll back, close any active route and stop the new writer. Recover a clean pre-migration copy before restarting an older release. Keep all claims.
+The Authentik hostname resolves to Envoy's ClusterIP inside the pod.
+Before syncing, verify that the IP serves HTTPS on TCP 443. If the Service
+has moved, update the host alias and egress rule together.
 
-## Release controls
+```bash
+kubectl -n envoy-gateway-system get svc -o json | jq -e '
+  [.items[] | select(.metadata.name | startswith("envoy-networking-envoy-")) |
+    select(.spec.clusterIP == "10.104.0.155" and
+      any(.spec.ports[]; .port == 443 and .protocol == "TCP"))] | length == 1'
+```
 
-The parent app tracks `main`. This child requires a manual sync and reads only top-level YAML. Review the diff before syncing, including resources that can be created while replicas are zero. Sync again after each intentional change in Git. Leave automatic pruning off during recovery.
+1. Review the network policy changes in Jellyfin, Radarr and Sonarr. Sync
+   those applications without pruning, one at a time. Avoid unrelated diffs.
+2. Sync Seerr without pruning. Wait for the claim and Deployment.
+3. Use a loopback port forward for setup. Choose Jellyfin and sign in with
+   the local password for `LucUrlings`. The first user becomes Seerr's owner.
+   Keep this as the only administrator. Quick Connect is unavailable until
+   initial setup completes.
 
-### Optional public access
+```bash
+kubectl -n seerr get pvc,pods,svc
+kubectl -n seerr rollout status deployment/seerr --timeout=5m
+kubectl -n seerr port-forward --address 127.0.0.1 svc/seerr 15055:5055
+```
 
-Proposed hostnames are `seerr.lucurlings.nl`, `jellyseerr.lucurlings.nl`. Verify Jellyfin sign-in, permissions for ordinary users and the admin account. Disable unwanted open registration.
+Open [the private setup page](http://127.0.0.1:15055). Use HTTP with the
+following internal hostnames and ports. Leave the URL base blank.
 
-After private testing, add `gateway.lucurlings.nl/allow: "true"` to the managed namespace labels in the Argo CD Application and move `exposure/route.yaml` beside `service.yaml` in a reviewed change. Sync and check `Accepted` and `ResolvedRefs`. Verify an anonymous client sees only the intended pages. To close public access, remove the route from Git and explicitly prune that HTTPRoute before removing the label.
+| Server | Hostname | Port |
+| --- | --- | --- |
+| Jellyfin | `jellyfin.jellyfin.svc.cluster.local` | 8096 |
+| Radarr | `radarr.radarr.svc.cluster.local` | 7878 |
+| Sonarr | `sonarr.sonarr.svc.cluster.local` | 8989 |
+
+Use `https://jellyfin.lucurlings.nl` for browser links. Select Movies and
+Shows for scanning. Add the Arr API keys privately, test each service and
+choose the existing profiles and root folders. Keep new users on **Request**
+only. Leave automatic approvals and automatic searches off during testing.
+
+## Identity and release
+
+Before deploying, create the `seerr-oidc` Login in the Aether vault and
+sync the matching ExternalSecret in `authentik`. Verify the worker has
+loaded the new client and only the owner belongs to `Seerr Admins`.
+Use the provider slug `authentik`, issuer
+`https://auth.lucurlings.nl/application/o/seerr/` and application URL
+`http://127.0.0.1:15055`. The two strict callbacks end in `/login` and
+`/profile/settings/linked-accounts`. Keep new OIDC accounts off until the
+owner is linked. Configure Seerr after the owner has signed in through Jellyfin.
+Use `openid profile email`. Link from the signed-in owner's **Linked Accounts**
+page first. A normal OIDC login can create a separate account. This preview
+keeps administrator rights in Seerr. Check the owner ID, a regular user's
+request-only permissions and the login flow privately before exposing anything.
+
+Keep the application private until a separate reviewed release for
+`seerr.lucurlings.nl`. Preserve the session cookies and verify the HTTPS
+callbacks, trusted proxy and gateway policy before opening access.
+
+## Recovery
+
+Stop the writer with `kubectl -n seerr scale deployment/seerr --replicas=0`.
+Keep the application manual and the claim intact. Before a version rollback,
+restore a consistent backup of the entire configuration, including SQLite
+sidecars, to a clean volume with the matching image. Treat backups as secrets.

@@ -25,6 +25,10 @@ data:
     {{- range $slug, $app := .Values.nativeClients }}
     {{- $renew := dig "refreshTokens" true $app }}
     {{- $url := printf "https://%s.%s" $slug $.Values.domain }}
+    {{- if eq $slug "seerr" }}
+    {{- if ne $app.privateOrigin "http://127.0.0.1:15055" }}{{ fail "Keep the Seerr preview on loopback" }}{{ end }}
+    {{- $url = $app.privateOrigin }}
+    {{- end }}
     {{- $mount := printf "/blueprints/mounted/secret-%s-oidc" $slug }}
     {{- if eq $slug "jellyfin" }}
     {{- $group := required "Set a dedicated Jellyfin library group" $app.fullLibraryGroup }}
@@ -74,6 +78,11 @@ data:
             - matching_mode: strict
               redirect_uri_type: authorization
               url: {{ printf "%s%s" $url $app.callbackPath | quote }}
+          {{- with $app.accountLinkPath }}
+            - matching_mode: strict
+              redirect_uri_type: authorization
+              url: {{ printf "%s%s" $url . | quote }}
+          {{- end }}
           {{- with $app.logoutPath }}
             - matching_mode: strict
               redirect_uri_type: logout
@@ -118,7 +127,11 @@ data:
         attrs:
           name: {{ $app.title | quote }}
           provider: !KeyOf {{ $slug }}-provider
+          {{- if eq $slug "seerr" }}
+          meta_hide: true
+          {{- else }}
           meta_launch_url: {{ printf "%s%s" $url $app.launchPath | quote }}
+          {{- end }}
           policy_engine_mode: any
       {{- if not $app.allowAllAuthenticated }}
       - model: authentik_policies.policybinding

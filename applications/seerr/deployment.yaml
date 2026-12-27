@@ -4,7 +4,7 @@ metadata:
   name: seerr
   namespace: seerr
 spec:
-  replicas: 0
+  replicas: 1
   strategy:
     type: Recreate
   selector:
@@ -17,17 +17,23 @@ spec:
     spec:
       automountServiceAccountToken: false
       enableServiceLinks: false
+      # Keep the issuer hostname and certificate while dialing Aether's Envoy Service.
+      hostAliases:
+        - ip: "10.104.0.155"
+          hostnames:
+            - auth.lucurlings.nl
       terminationGracePeriodSeconds: 60
       securityContext:
         runAsNonRoot: true
         runAsUser: 1000
         runAsGroup: 1000
         fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
         seccompProfile:
           type: RuntimeDefault
       containers:
         - name: seerr
-          image: ghcr.io/seerr-team/seerr:v3.5.2@sha256:aadee014b40e28cf9aa4928bc9d1183a6eb08f8c44d543cddc9efdcb16549be2
+          image: ghcr.io/seerr-team/seerr:preview-new-oidc@sha256:2b714a6d17590b554d388d70adc6c4ea6507d9367c23eb42e4319693b55aa054
           imagePullPolicy: IfNotPresent
           securityContext:
             allowPrivilegeEscalation: false
@@ -49,16 +55,17 @@ spec:
               memory: 256Mi
             limits:
               memory: 1536Mi
+          # Public settings stay local. The status endpoint can query GitHub.
           startupProbe:
             httpGet:
-              path: /api/v1/status
+              path: /api/v1/settings/public
               port: http
             periodSeconds: 5
             timeoutSeconds: 3
             failureThreshold: 120
           readinessProbe:
             httpGet:
-              path: /api/v1/status
+              path: /api/v1/settings/public
               port: http
             periodSeconds: 10
             timeoutSeconds: 3
