@@ -143,5 +143,13 @@ data:
           enabled: true
           negate: false
           dry_run: false
+      {{- else if eq $slug "seerr" }}
+      # Retire only the owner trial binding, leaving unrelated policies intact.
+      - model: authentik_policies.policybinding
+        state: absent
+        identifiers:
+          target: !KeyOf seerr-app
+          group: !Find [authentik_core.group, [name, {{ $app.adminGroup | quote }}]]
+          order: 0
       {{- end }}
     {{- end }}
