@@ -1,3 +1,4 @@
+{{- include "aether.checkGroups" . -}}
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -12,6 +13,7 @@ data:
       name: Aether infrastructure dashboards
     entries:
     {{- range $slug, $app := .Values.dashboards }}
+      {{- include "aether.adminGroup" $app | nindent 6 }}
       - model: authentik_providers_oauth2.oauth2provider
         id: {{ $slug }}-provider
         identifiers:
@@ -50,9 +52,10 @@ data:
       - model: authentik_policies.policybinding
         identifiers:
           target: !KeyOf {{ $slug }}-app
-          group: !Find [authentik_core.group, [name, {{ $.Values.adminGroup | quote }}]]
           order: 0
         attrs:
+          group: !Find [authentik_core.group, [name, {{ $app.adminGroup | quote }}]]
           enabled: true
           negate: false
+          dry_run: false
     {{- end }}

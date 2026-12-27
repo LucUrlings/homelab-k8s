@@ -132,7 +132,7 @@ download permissions or Live TV role lists.
    mapping. Under **Directory → Groups → Jellyfin Full Access → Users**, add
    only the people who should see all libraries. Use direct membership.
 2. Verify the linked administrator receives `viewer` and `jellyfin-admin` from
-   direct membership in `authentik Admins`. Keep a local admin session open.
+   direct membership in `Jellyfin Admins`. Keep a local admin session open.
    Migrate the existing `authentik` provider as described above. Under **Folder
    Role Mapping**, assign **Movies** and **Shows** to `viewer`. Assign **Books**
    and **Youtube Videos** to `extra-libraries`. Save and restart Jellyfin
@@ -141,7 +141,7 @@ download permissions or Live TV role lists.
    admin access and history. Check a regular account sees Movies and Shows.
    Full library access alone grants no administrator rights.
 
-Admin rights follow direct membership in `authentik Admins` on each SSO login.
+Admin rights follow direct membership in `Jellyfin Admins` on each SSO login.
 Removal does not immediately revoke existing sessions. Revoke active sessions
 and remove local admin rights explicitly if access must end immediately.
 

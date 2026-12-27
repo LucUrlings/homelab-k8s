@@ -85,8 +85,9 @@ Gateway OIDC for apps without it. Redirect directly to Authentik and
 disable local passwords where practical. Keep recovery credentials
 in 1Password and document how to restore local access.
 
-Restrict infrastructure apps to `authentik Admins`. Grant regular users
-access to selected media apps. Check API, mobile and TV clients before
+Reserve `authentik Admins` for Authentik. Each backend requires its own
+admin group for browser access. Keep media viewer access, library access
+and administrator privileges independent. Check API, mobile and TV clients before
 requiring browser redirects.
 
 For Grafana recovery, revert the SSO-only settings in Git so Argo CD

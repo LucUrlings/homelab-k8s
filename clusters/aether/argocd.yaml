@@ -49,4 +49,4 @@ spec:
             policy.default: ""
             scopes: "[groups]"
             policy.csv: |
-              g, authentik Admins, role:admin
+              g, Argo CD Admins, role:admin
