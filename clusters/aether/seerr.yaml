@@ -32,4 +32,5 @@ spec:
       - ServerSideApply=true
     managedNamespaceMetadata:
       labels:
+        gateway.lucurlings.nl/allow: "true"
         pod-security.kubernetes.io/enforce: restricted

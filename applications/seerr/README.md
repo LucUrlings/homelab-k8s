@@ -5,15 +5,21 @@ stores SQLite, settings, sessions and integration credentials. Media stays
 on the NUC. Seerr reaches the media apps over their internal APIs without
 mounting the HDD.
 
-This is a private trial of the pinned [OIDC preview](https://github.com/seerr-team/seerr/tree/0aa680565233bcfd67bfa4bce5b12f9f89f134da).
-The preview has its own database migrations. Keep the previous backup
-untouched and start fresh. Review the image revision before any update.
+[Seerr](https://seerr.lucurlings.nl) handles Jellyfin and Authentik sign-in.
+Envoy terminates TLS and forwards requests to port 5055. The `direct-seerr`
+policy preserves the application's cookies and both login methods. The
+network policy limits ingress to the Envoy proxy pods.
+
+The pinned [OIDC preview](https://github.com/seerr-team/seerr/tree/0aa680565233bcfd67bfa4bce5b12f9f89f134da)
+has its own database migrations. Back up the configuration and database
+before an update.
 
 ## Private setup
 
-Argo CD registers a manual application. The first sync starts a new server.
-This change installs no HTTPRoute and does not allow the namespace to attach
-one. Stop if a previous Seerr namespace or claim already exists.
+Argo CD syncs Seerr manually. Keep the existing claim and owner when
+publishing. Before starting with an empty database, remove any existing
+Seerr HTTPRoute and exclude it from the sync until the owner completes
+setup. This keeps the setup wizard private.
 
 The Authentik hostname resolves to Envoy's ClusterIP inside the pod.
 Before syncing, verify that the IP serves HTTPS on TCP 443. If the Service
@@ -28,7 +34,8 @@ kubectl -n envoy-gateway-system get svc -o json | jq -e '
 
 1. Review the network policy changes in Jellyfin, Radarr and Sonarr. Sync
    those applications without pruning, one at a time. Avoid unrelated diffs.
-2. Sync Seerr without pruning. Wait for the claim and Deployment.
+2. Sync Seerr without pruning, excluding the HTTPRoute during setup.
+   Wait for the claim and Deployment.
 3. Use a loopback port forward for setup. Choose Jellyfin and sign in with
    the local password for `LucUrlings`. The first user becomes Seerr's owner.
    Keep this as the only administrator. Quick Connect is unavailable until
@@ -51,34 +58,41 @@ following internal hostnames and ports. Leave the URL base blank.
 
 Use `https://jellyfin.lucurlings.nl` for browser links. Select Movies and
 Shows for scanning. Add the Arr API keys privately, test each service and
-choose the existing profiles and root folders. Keep new users on **Request**
-only. Leave automatic approvals and automatic searches off during testing.
+choose the existing profiles and root folders.
 
 ## Identity and release
 
-Before deploying, create the `seerr-oidc` Login in the Aether vault and
-sync the matching ExternalSecret in `authentik`. Verify the worker has
-loaded the new client and only the owner belongs to `Seerr Admins`.
-Use the provider slug `authentik`, issuer
-`https://auth.lucurlings.nl/application/o/seerr/` and application URL
-`http://127.0.0.1:15055`. The two strict callbacks end in `/login` and
-`/profile/settings/linked-accounts`. Keep new OIDC accounts off until the
-owner is linked. Configure Seerr after the owner has signed in through Jellyfin.
-Use `openid profile email`. Link from the signed-in owner's **Linked Accounts**
-page first. A normal OIDC login can create a separate account. This preview
-keeps administrator rights in Seerr. Check the owner ID, a regular user's
-request-only permissions and the login flow privately before exposing anything.
+Reuse the `seerr-oidc` Login in the Aether vault, the `authentik` provider
+and issuer `https://auth.lucurlings.nl/application/o/seerr/`. The scopes are
+`openid profile email`. Keep existing links. For a new installation, link
+the signed-in Jellyfin owner from **Linked Accounts** on the HTTPS site
+before enabling new OIDC users. A first OIDC login can create a separate account.
 
-After linking the owner, allow all Authentik users to sign in and enable
-new OIDC accounts. Test with a regular user. Their request should stay
-pending and they should have no approval or admin rights. Seerr manages
-permissions locally, independently of membership in `Seerr Admins`.
+1. In **Settings → General**, set **Application URL** to
+   `https://seerr.lucurlings.nl`. In **Settings → Network**, turn on
+   **Enable Proxy Support**. Save each page and restart the Deployment.
+2. Confirm the owner and both login methods are configured. Wait for the
+   parent application to apply the updated Seerr Application, then sync
+   Seerr without pruning. Verify the namespace has
+   `gateway.lucurlings.nl/allow=true` and the HTTPS route reports
+   `Accepted=True` and `ResolvedRefs=True`.
+3. Check that the dashboard-access chart has installed `direct-seerr` and
+   Authentik has applied both strict HTTPS callbacks, `/login` and
+   `/profile/settings/linked-accounts`. The loopback URL is for maintenance
+   with Jellyfin credentials. OIDC sign-in requires the public origin.
+4. Verify the public login page and confirm that an anonymous request to
+   `/api/v1/auth/me` is refused. Test the linked owner, a regular Authentik
+   user and an existing Jellyfin login in separate browser sessions.
 
-Keep the application private until a separate reviewed release for
-`seerr.lucurlings.nl`. Preserve the session cookies and verify the HTTPS
-callbacks, trusted proxy and gateway policy before opening access.
+New users receive **Request** and **Auto-Approve**. A request can trigger
+a download immediately. Check that only the owner has administrator rights.
+Seerr manages permissions locally, independently of `Seerr Admins`.
 
 ## Recovery
+
+To take the site offline, delete only the `seerr` HTTPRoute in the
+`seerr` namespace. Manual sync keeps it offline until the next sync.
+Use the private port forward to troubleshoot and keep the claim intact.
 
 Stop the writer with `kubectl -n seerr scale deployment/seerr --replicas=0`.
 Keep the application manual and the claim intact. Before a version rollback,
