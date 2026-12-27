@@ -49,6 +49,7 @@ spec:
             - grafana-oidc
             - argocd-oidc
             - jellyfin-oidc
+            - seerr-oidc
         worker:
           replicas: 1
           serviceAccountName: default

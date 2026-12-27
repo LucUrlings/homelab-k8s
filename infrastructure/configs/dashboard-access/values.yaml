@@ -72,6 +72,15 @@ nativeClients:
     adminGroup: Argo CD Admins
     launchPath: /auth/login
     callbackPath: /auth/callback
+  seerr:
+    title: Seerr
+    adminGroup: Seerr Admins
+    # Owner-only, private preview. No HTTPRoute.
+    privateOrigin: http://127.0.0.1:15055
+    callbackPath: /login
+    accountLinkPath: /profile/settings/linked-accounts
+    refreshTokens: false
+    allowAllAuthenticated: false
   jellyfin:
     # The plugin exchanges a login for a Jellyfin session.
     refreshTokens: false
