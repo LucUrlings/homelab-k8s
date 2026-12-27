@@ -1,0 +1,54 @@
+# Run manually once on an empty destination. Talos exempts kube-system from
+# baseline admission for the hostPath. This job never runs as a privileged pod.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: prepare-timemachine-directory
+  namespace: kube-system
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 180
+  ttlSecondsAfterFinished: 600
+  template:
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: aether-02
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: prepare
+          image: busybox:1.38@sha256:850f8d5ddea5167d5818f023fbbf809d9dcffc9d3c844e597e26b27b401ab7d5
+          securityContext:
+            runAsUser: 0
+            runAsGroup: 0
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+              add: ["CHOWN"]
+          command:
+            - sh
+            - -ec
+            - |
+              grep -Eq ' / /storage rw(,| ).*- xfs [^ ]+ rw(,|$)' /proc/self/mountinfo &&
+                df -kP /storage | awk 'NR == 2 && $2 >= 20401094656 { ok = 1 } END { exit !ok }' || {
+                  echo "Expected the root of the writable XFS storage disk (at least 19 TiB)." >&2
+                  exit 1
+                }
+              umask 077
+              # mkdir refuses an existing path, including any symlink.
+              mkdir /storage/timemachine
+              chown -h 1000:1000 /storage/timemachine
+              ls -ldn /storage/timemachine
+          volumeMounts:
+            - name: storage
+              mountPath: /storage
+      volumes:
+        - name: storage
+          hostPath:
+            path: /var/mnt/storage
+            type: Directory

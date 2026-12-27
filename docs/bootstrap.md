@@ -169,8 +169,13 @@ Wait for all applications to become Synced and Healthy.
 
 ## 9. Configure administrator access
 
+Create each application group from the [access chart](../infrastructure/configs/dashboard-access/values.yaml)
+in Authentik before switching its access policy. Add the operator directly.
+Use standalone groups without parents, children, roles or superuser rights.
+Keep kubectl available for recovery. Get fresh tokens after changing groups.
+
 Sign in to [Argo CD](https://argocd.lucurlings.nl) through Authentik with
-a member of `authentik Admins`. The `argocd-oidc` Login in the Aether vault
+a member of `Argo CD Admins`. The `argocd-oidc` Login in the Aether vault
 holds the client ID and secret. The strict redirect URI is
 `https://argocd.lucurlings.nl/auth/callback`.
 

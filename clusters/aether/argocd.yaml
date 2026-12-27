@@ -25,7 +25,7 @@ spec:
   source:
     repoURL: https://argoproj.github.io/argo-helm
     chart: argo-cd
-    targetRevision: 10.20.12
+    targetRevision: 10.20.14
     helm:
       releaseName: argocd
       valuesObject:
@@ -35,16 +35,18 @@ spec:
           cm:
             admin.enabled: false
             users.anonymous.enabled: false
+            users.session.duration: 168h
             oidc.config: |
               name: Authentik
               issuer: https://auth.lucurlings.nl/application/o/argocd/
               clientID: $argocd-oidc:client-id
               clientSecret: $argocd-oidc:client-secret
-              requestedScopes: ["openid", "profile", "email"]
+              requestedScopes: ["openid", "profile", "email", "offline_access"]
+              refreshTokenThreshold: 30s
           params:
             server.insecure: true
           rbac:
             policy.default: ""
             scopes: "[groups]"
             policy.csv: |
-              g, authentik Admins, role:admin
+              g, Argo CD Admins, role:admin

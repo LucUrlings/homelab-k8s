@@ -20,74 +20,18 @@ spec:
           - kind: Secret
             name: wildcard-lucurlings-nl-tls
       allowedRoutes:
+        kinds:
+          - kind: HTTPRoute
         namespaces:
           from: Selector
           selector:
             matchLabels:
               gateway.lucurlings.nl/allow: "true"
-    - name: admin-longhorn
-      hostname: longhorn.lucurlings.nl
-      protocol: HTTPS
-      port: 443
-      tls:
-        mode: Terminate
-        certificateRefs:
-          - kind: Secret
-            name: wildcard-lucurlings-nl-tls
-      allowedRoutes:
-        namespaces:
-          from: Selector
-          selector:
-            matchLabels:
-              kubernetes.io/metadata.name: authentik
-    - name: admin-hubble
-      hostname: hubble.lucurlings.nl
-      protocol: HTTPS
-      port: 443
-      tls:
-        mode: Terminate
-        certificateRefs:
-          - kind: Secret
-            name: wildcard-lucurlings-nl-tls
-      allowedRoutes:
-        namespaces:
-          from: Selector
-          selector:
-            matchLabels:
-              kubernetes.io/metadata.name: authentik
-    - name: admin-prometheus
-      hostname: prometheus.lucurlings.nl
-      protocol: HTTPS
-      port: 443
-      tls:
-        mode: Terminate
-        certificateRefs:
-          - kind: Secret
-            name: wildcard-lucurlings-nl-tls
-      allowedRoutes:
-        namespaces:
-          from: Selector
-          selector:
-            matchLabels:
-              kubernetes.io/metadata.name: authentik
-    - name: admin-alertmanager
-      hostname: alertmanager.lucurlings.nl
-      protocol: HTTPS
-      port: 443
-      tls:
-        mode: Terminate
-        certificateRefs:
-          - kind: Secret
-            name: wildcard-lucurlings-nl-tls
-      allowedRoutes:
-        namespaces:
-          from: Selector
-          selector:
-            matchLabels:
-              kubernetes.io/metadata.name: authentik
     - name: http
       protocol: HTTP
       port: 80
       allowedRoutes:
+        kinds:
+          - kind: HTTPRoute
         namespaces:
           from: Same

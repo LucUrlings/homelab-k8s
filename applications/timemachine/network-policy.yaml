@@ -1,0 +1,26 @@
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: timemachine
+  namespace: timemachine
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: timemachine
+  ingress:
+    - fromCIDR:
+        - 192.168.1.0/24
+        - 192.168.2.2/32
+      toPorts:
+        - ports:
+            - port: "445"
+              protocol: TCP
+    # Node probes and LAN traffic forwarded via the other Cilium L2 node.
+    # The LoadBalancer restricts the original client address before SNAT.
+    - fromEntities:
+        - host
+        - remote-node
+      toPorts:
+        - ports:
+            - port: "445"
+              protocol: TCP

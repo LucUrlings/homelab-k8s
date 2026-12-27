@@ -1,34 +1,93 @@
 domain: lucurlings.nl
-adminGroup: authentik Admins
+
+# Reuse a listed login stage in new flows. Absent stages are skipped.
+sessionDays: 7
+loginStages:
+  - "default-authentication-login"
+  - "default-source-authentication-login"
+  - "default-source-enrollment-login"
+
 dashboards:
   longhorn:
     title: Longhorn
+    adminGroup: Longhorn Admins
     namespace: longhorn-system
     service: longhorn-frontend
     port: 80
   hubble:
     title: Hubble
+    adminGroup: Hubble Admins
     namespace: kube-system
     service: hubble-ui
     port: 80
   prometheus:
     title: Prometheus
+    adminGroup: Prometheus Admins
     namespace: monitoring
     service: monitoring-prometheus
     port: 9090
   alertmanager:
     title: Alertmanager
+    adminGroup: Alertmanager Admins
     namespace: monitoring
     service: monitoring-alertmanager
     port: 9093
+  sonarr:
+    title: Sonarr
+    adminGroup: Sonarr Admins
+    namespace: sonarr
+    service: sonarr
+    port: 8989
+  radarr:
+    title: Radarr
+    adminGroup: Radarr Admins
+    namespace: radarr
+    service: radarr
+    port: 7878
+  prowlarr:
+    title: Prowlarr
+    adminGroup: Prowlarr Admins
+    namespace: prowlarr
+    service: prowlarr
+    port: 9696
+  sabnzbd:
+    title: SABnzbd
+    adminGroup: SABnzbd Admins
+    namespace: sabnzbd
+    service: sabnzbd
+    port: 8080
 
-# These services handle OIDC themselves. Keep their existing routes and client IDs.
+# Jellyfin handles its own permissions. The other native clients remain admin-only.
+# Only the two adopted registrations retain their original OAuth grants.
 nativeClients:
   grafana:
+    preserveLegacyGrants: true
     title: Grafana
+    adminGroup: Grafana Admins
     launchPath: ""
     callbackPath: /login/generic_oauth
   argocd:
+    preserveLegacyGrants: true
     title: Argo CD
+    adminGroup: Argo CD Admins
     launchPath: /auth/login
     callbackPath: /auth/callback
+  jellyfin:
+    # The plugin exchanges a login for a Jellyfin session.
+    refreshTokens: false
+    title: Jellyfin
+    adminGroup: Jellyfin Admins
+    launchPath: ""
+    callbackPath: /sso/OID/redirect/authentik
+    allowAllAuthenticated: true
+    fullLibraryGroup: Jellyfin Full Access
+    localAdminName: LucUrlings
+
+# HTTPRoutes exempt from Envoy OIDC. Dashboard routes never belong here.
+directRoutes:
+  - {namespace: networking, name: redirect-to-https}
+  - {namespace: lucurlings-nl, name: lucurlings-nl}
+  - {namespace: authentik, name: authentik}
+  - {namespace: argocd, name: argocd}
+  - {namespace: grafana, name: grafana}
+  - {namespace: jellyfin, name: jellyfin}

@@ -9,11 +9,8 @@ metadata:
     argocd.argoproj.io/sync-options: Prune=confirm,Delete=confirm
 spec:
   targetRefs:
-    {{- range $slug, $_ := .Values.dashboards }}
     - group: gateway.networking.k8s.io
       kind: Gateway
       name: envoy
-      sectionName: admin-{{ $slug }}
-    {{- end }}
   authorization:
     defaultAction: Deny

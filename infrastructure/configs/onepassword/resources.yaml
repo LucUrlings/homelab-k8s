@@ -13,6 +13,8 @@ spec:
         - postgresql
         - authentik
         - argocd
+        - jellyfin
+        - timemachine
   provider:
     onepasswordSDK:
       vault: Aether

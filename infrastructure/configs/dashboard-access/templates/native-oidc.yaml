@@ -1,3 +1,4 @@
+{{- include "aether.checkGroups" . -}}
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -11,9 +12,51 @@ data:
     metadata:
       name: Aether native OIDC applications
     entries:
+    {{- range $stage := .Values.loginStages }}
+      - model: authentik_stages_user_login.userloginstage
+        conditions:
+          - !Find [authentik_stages_user_login.userloginstage, [name, {{ $stage | quote }}]]
+        identifiers:
+          name: {{ $stage | quote }}
+        attrs:
+          session_duration: days={{ $.Values.sessionDays }}
+          remember_me_offset: seconds=0
+    {{- end }}
     {{- range $slug, $app := .Values.nativeClients }}
+    {{- $renew := dig "refreshTokens" true $app }}
     {{- $url := printf "https://%s.%s" $slug $.Values.domain }}
     {{- $mount := printf "/blueprints/mounted/secret-%s-oidc" $slug }}
+    {{- if eq $slug "jellyfin" }}
+    {{- $group := required "Set a dedicated Jellyfin library group" $app.fullLibraryGroup }}
+      - model: authentik_core.group
+        state: created
+        identifiers:
+          name: {{ $group | quote }}
+        attrs:
+          is_superuser: false
+      - model: authentik_providers_oauth2.scopemapping
+        id: jellyfin-library-roles
+        identifiers:
+          name: Aether Jellyfin library roles
+        attrs:
+          scope_name: profile
+          expression: |
+            # K0lin can adopt a same-name account. Reserve the local admin
+            # name and the 64-hex namespace of existing subject links.
+            name = request.user.username.strip().casefold()
+            local_admin = {{ required "Set a reserved local Jellyfin admin name" $app.localAdminName | toJson }}.casefold()
+            is_subject = len(name) == 64 and all(c in "0123456789abcdef" for c in name)
+            if not name or name == local_admin or is_subject:
+                return {"jellyfin": {"roles": []}}
+            # K0lin also uses this claim for existing per-subject Live TV rules.
+            roles = ["viewer", request.user.uid]
+            if request.user.groups.filter(name={{ $group | toJson }}).exists():
+                roles.append("extra-libraries")
+            if request.user.groups.filter(name={{ $app.adminGroup | toJson }}).exists():
+                roles.append("jellyfin-admin")
+            return {"jellyfin": {"roles": roles}}
+    {{- end }}
+      {{- include "aether.adminGroup" $app | nindent 6 }}
       - model: authentik_providers_oauth2.oauth2provider
         id: {{ $slug }}-provider
         identifiers:
@@ -31,10 +74,19 @@ data:
             - matching_mode: strict
               redirect_uri_type: authorization
               url: {{ printf "%s%s" $url $app.callbackPath | quote }}
+          {{- with $app.logoutPath }}
+            - matching_mode: strict
+              redirect_uri_type: logout
+              url: {{ printf "%s%s" $url . | quote }}
+          {{- end }}
           include_claims_in_id_token: true
           access_code_validity: minutes=1
           access_token_validity: minutes=5
-          refresh_token_validity: days=30
+          refresh_token_validity: days={{ $.Values.sessionDays }}
+          {{- if $renew }}
+          refresh_token_threshold: seconds=0
+          {{- end }}
+          {{- if $app.preserveLegacyGrants }}
           # Preserve the grants on these existing registrations during adoption.
           grant_types:
             - authorization_code
@@ -44,10 +96,21 @@ data:
             - client_credentials
             - password
             - urn:ietf:params:oauth:grant-type:device_code
+          {{- else if $renew }}
+          grant_types: [authorization_code, refresh_token]
+          {{- else }}
+          grant_types: [authorization_code]
+          {{- end }}
           property_mappings:
             - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-openid]]
             - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-profile]]
             - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-email]]
+            {{- if eq $slug "jellyfin" }}
+            - !KeyOf jellyfin-library-roles
+            {{- end }}
+            {{- if $renew }}
+            - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-offline_access]]
+            {{- end }}
       - model: authentik_core.application
         id: {{ $slug }}-app
         identifiers:
@@ -57,13 +120,15 @@ data:
           provider: !KeyOf {{ $slug }}-provider
           meta_launch_url: {{ printf "%s%s" $url $app.launchPath | quote }}
           policy_engine_mode: any
+      {{- if not $app.allowAllAuthenticated }}
       - model: authentik_policies.policybinding
         identifiers:
           target: !KeyOf {{ $slug }}-app
-          group: !Find [authentik_core.group, [name, {{ $.Values.adminGroup | quote }}]]
-        attrs:
           order: 0
+        attrs:
+          group: !Find [authentik_core.group, [name, {{ $app.adminGroup | quote }}]]
           enabled: true
           negate: false
           dry_run: false
+      {{- end }}
     {{- end }}
