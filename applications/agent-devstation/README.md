@@ -3,13 +3,30 @@
 [The Argo CD application](../../clusters/aether/agent-devstation.yaml) combines
 the upstream chart with Aether's storage and ingress policies. Keep the chart
 commit and the image digest from the same successful upstream build. Sync
-manually to control when the single workspace restarts. The scheduler prefers
-`aether-01` and can fall back to another node. No Kubernetes token is mounted.
+manually to control when the single workspace restarts. Devstation runs only
+on the Ryzen node (`aether-01`). No Kubernetes token is mounted.
 
-The two Longhorn claims start empty on first installation. The home claim
-holds 20 GiB at `/home/dev` and the workspace claim holds 30 GiB at
-`/home/dev/workspaces`. Preserve both across deployments. Treat the home
-volume and backups as sensitive once you sign in to development tools.
+Both claims use [longhorn-local](../../clusters/aether/longhorn-local.yaml).
+Each has one replica on the Ryzen SSD. The home claim holds 20 GiB at
+`/home/dev` and the workspace claim holds 30 GiB at `/home/dev/workspaces`.
+The editor is unavailable while the node is down. Keep independent backups
+of credentials, editor state and unpushed work in case the SSD fails.
+
+The `-local` claims start empty and bind when the scheduler places the pod.
+When replacing an empty installation, sync the new claims and Deployment
+together. Keep the previous claims until the editor is ready and each new
+volume has one healthy replica on `aether-01`. The Retain reclaim policy
+keeps the backing volumes after claim deletion.
+
+## Monitoring
+
+The chart provides a PodMonitor, alert rules and a seven-panel dashboard.
+Grafana watches dashboard ConfigMaps in `monitoring` and `agent-devstation`
+using [namespace-scoped access](../../clusters/aether/grafana-dashboards.yaml).
+After syncing the dashboard ConfigMap, open **DevStation** in Grafana and
+select **Prometheus**. If the panels are empty, check that
+`up{namespace="agent-devstation",devstation_release="agent-devstation"}`
+returns 1 in Prometheus. The scrape endpoint stays off the editor Service.
 
 ## Browser access
 

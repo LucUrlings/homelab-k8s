@@ -22,9 +22,9 @@ spec:
             enabled: false
           storage:
             home:
-              existingClaim: agent-devstation-home
+              existingClaim: agent-devstation-home-local
             workspaces:
-              existingClaim: agent-devstation-workspaces
+              existingClaim: agent-devstation-workspaces-local
           codex:
             cleanupTimezone: Europe/Amsterdam
           monitoring:
@@ -35,15 +35,10 @@ spec:
               enabled: true
             prometheusRule:
               enabled: true
-          affinity:
-            nodeAffinity:
-              preferredDuringSchedulingIgnoredDuringExecution:
-                - weight: 100
-                  preference:
-                    matchExpressions:
-                      - key: kubernetes.io/hostname
-                        operator: In
-                        values: [aether-01]
+            grafanaDashboard:
+              enabled: true
+          nodeSelector:
+            kubernetes.io/hostname: aether-01
     - repoURL: https://github.com/LucUrlings/homelab-k8s.git
       targetRevision: main
       path: applications/agent-devstation
