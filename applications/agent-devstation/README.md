@@ -3,13 +3,27 @@
 [The Argo CD application](../../clusters/aether/agent-devstation.yaml) combines
 the upstream chart with Aether's storage and ingress policies. Keep the chart
 commit and the image digest from the same successful upstream build. Sync
-manually to control when the single workspace restarts. The scheduler prefers
-`aether-01` and can fall back to another node. No Kubernetes token is mounted.
+manually to control when the single workspace restarts. Devstation runs only
+on the Ryzen node (`aether-01`). No Kubernetes token is mounted.
 
-The two Longhorn claims start empty on first installation. The home claim
-holds 20 GiB at `/home/dev` and the workspace claim holds 30 GiB at
-`/home/dev/workspaces`. Preserve both across deployments. Treat the home
-volume and backups as sensitive once you sign in to development tools.
+Both claims use [longhorn-local](../../clusters/aether/longhorn-local.yaml).
+Each has one replica on the Ryzen SSD. The home claim holds 20 GiB at
+`/home/dev` and the workspace claim holds 30 GiB at `/home/dev/workspaces`.
+The editor is unavailable while the node is down. Keep independent backups
+of credentials, editor state and unpushed work in case the SSD fails.
+
+## Moving an existing installation
+
+The new claims end in `-local` and start empty. Before syncing the Deployment,
+stop the old pod and copy each original claim separately with the sources
+mounted read-only. Pin the copy pod to `aether-01` using the same node selector
+as Devstation. The storage class waits for the first consumer before binding.
+Verify both copies and remove the copy pod before starting the editor.
+
+Select only the new claims and the Deployment for the first sync. Keep the
+old claims until you have checked the files and confirmed one healthy local
+replica per volume. Argo CD can show OutOfSync while the old claims remain.
+The Retain reclaim policy keeps the backing volumes after claim deletion.
 
 ## Browser access
 
