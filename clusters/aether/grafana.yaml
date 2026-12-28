@@ -81,7 +81,9 @@ spec:
         sidecar:
           dashboards:
             enabled: true
-            searchNamespace: monitoring
+            searchNamespace:
+              - monitoring
+              - agent-devstation
             label: grafana_dashboard
             labelValue: "1"
             resource: configmap

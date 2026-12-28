@@ -35,6 +35,8 @@ spec:
               enabled: true
             prometheusRule:
               enabled: true
+            grafanaDashboard:
+              enabled: true
           nodeSelector:
             kubernetes.io/hostname: aether-01
     - repoURL: https://github.com/LucUrlings/homelab-k8s.git

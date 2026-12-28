@@ -12,18 +12,21 @@ Each has one replica on the Ryzen SSD. The home claim holds 20 GiB at
 The editor is unavailable while the node is down. Keep independent backups
 of credentials, editor state and unpushed work in case the SSD fails.
 
-## Moving an existing installation
+The `-local` claims start empty and bind when the scheduler places the pod.
+When replacing an empty installation, sync the new claims and Deployment
+together. Keep the previous claims until the editor is ready and each new
+volume has one healthy replica on `aether-01`. The Retain reclaim policy
+keeps the backing volumes after claim deletion.
 
-The new claims end in `-local` and start empty. Before syncing the Deployment,
-stop the old pod and copy each original claim separately with the sources
-mounted read-only. Pin the copy pod to `aether-01` using the same node selector
-as Devstation. The storage class waits for the first consumer before binding.
-Verify both copies and remove the copy pod before starting the editor.
+## Monitoring
 
-Select only the new claims and the Deployment for the first sync. Keep the
-old claims until you have checked the files and confirmed one healthy local
-replica per volume. Argo CD can show OutOfSync while the old claims remain.
-The Retain reclaim policy keeps the backing volumes after claim deletion.
+The chart provides a PodMonitor, alert rules and a seven-panel dashboard.
+Grafana watches dashboard ConfigMaps in `monitoring` and `agent-devstation`
+using [namespace-scoped access](../../clusters/aether/grafana-dashboards.yaml).
+After syncing the dashboard ConfigMap, open **DevStation** in Grafana and
+select **Prometheus**. If the panels are empty, check that
+`up{namespace="agent-devstation",devstation_release="agent-devstation"}`
+returns 1 in Prometheus. The scrape endpoint stays off the editor Service.
 
 ## Browser access
 
