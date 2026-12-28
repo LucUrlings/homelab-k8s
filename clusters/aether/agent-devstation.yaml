@@ -1,0 +1,67 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: agent-devstation
+  namespace: argocd
+spec:
+  project: default
+  sources:
+    - repoURL: https://github.com/Sublevate/agent-devstation.git
+      targetRevision: "e75f5894f6fda5a01f33dfd15f807302498bb7b7"
+      path: charts/agent-devstation
+      helm:
+        releaseName: agent-devstation
+        valuesObject:
+          image:
+            repository: ghcr.io/sublevate/agent-devstation
+            digest: "sha256:2ecfb4f4c55c42207919000c7cf577d663b717767a1ed69f965dbe88ccae4ace"
+          editor:
+            enabled: true
+            authMode: proxy
+          clusterAccess:
+            enabled: false
+          storage:
+            home:
+              existingClaim: agent-devstation-home
+            workspaces:
+              existingClaim: agent-devstation-workspaces
+          codex:
+            cleanupTimezone: Europe/Amsterdam
+          monitoring:
+            enabled: true
+            labels:
+              release: prometheus
+            podMonitor:
+              enabled: true
+            prometheusRule:
+              enabled: true
+          affinity:
+            nodeAffinity:
+              preferredDuringSchedulingIgnoredDuringExecution:
+                - weight: 100
+                  preference:
+                    matchExpressions:
+                      - key: kubernetes.io/hostname
+                        operator: In
+                        values: [aether-01]
+    - repoURL: https://github.com/LucUrlings/homelab-k8s.git
+      targetRevision: main
+      path: applications/agent-devstation
+      directory:
+        recurse: false
+        include: '*.yaml'
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: agent-devstation
+  syncPolicy:
+    automated:
+      enabled: false
+      prune: false
+      selfHeal: false
+      allowEmpty: false
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
+    managedNamespaceMetadata:
+      labels:
+        pod-security.kubernetes.io/enforce: baseline

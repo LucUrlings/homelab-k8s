@@ -56,6 +56,12 @@ dashboards:
     namespace: sabnzbd
     service: sabnzbd
     port: 8080
+  code:
+    title: Devstation
+    adminGroup: Devstation Admins
+    namespace: agent-devstation
+    service: agent-devstation
+    port: 8080
 
 # Jellyfin handles its own permissions. Argo CD and Grafana remain admin-only.
 # Only the two adopted registrations retain their original OAuth grants.
