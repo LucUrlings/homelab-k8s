@@ -1,0 +1,61 @@
+name: Propose verified Devstation updates
+
+on:
+  schedule:
+    - cron: '37 */6 * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Verify the publication and print a diff without opening a PR
+        type: boolean
+        default: true
+
+concurrency:
+  group: devstation-publication
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  propose:
+    if: github.repository == 'LucUrlings/homelab-k8s' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Test publication checks
+        run: python3 -B -m unittest discover -s infrastructure/updates -v
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: 'v3.1.7'
+      - name: Verify the signed publication
+        id: pins
+        env:
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+        run: |
+          if [[ "$DRY_RUN" == false ]]; then
+            python3 infrastructure/updates/devstation.py --write --output "$GITHUB_OUTPUT"
+          else
+            python3 infrastructure/updates/devstation.py
+          fi
+      - name: Open or refresh one review PR
+        if: steps.pins.outputs.changed == 'true'
+        uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8
+        with:
+          base: main
+          branch: automation/agent-devstation-publication
+          add-paths: clusters/aether/agent-devstation.yaml
+          commit-message: "chore(devstation): pin verified publication ${{ steps.pins.outputs.run }}"
+          title: "chore(devstation): update chart and signed image"
+          body: |
+            Verified [upstream publication](https://github.com/Sublevate/agent-devstation/actions/runs/${{ steps.pins.outputs.run }}) on main.
+
+            - [Chart commit](https://github.com/Sublevate/agent-devstation/tree/${{ steps.pins.outputs.revision }}/charts/agent-devstation) `${{ steps.pins.outputs.revision }}`
+            - Cosign-verified image `ghcr.io/sublevate/agent-devstation@${{ steps.pins.outputs.digest }}`
+            - Both Linux platform configs match the chart revision. A rebuild may change only the digest.
+
+            Review upstream changes and chart resource defaults. Merge and sync in Argo CD manually.
