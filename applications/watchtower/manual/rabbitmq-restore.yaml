@@ -23,7 +23,7 @@ spec:
   containers:
     - name: restore
       # Use the same Debian tools as pg-stage for GNU tar's PAX path and comparison support.
-      image: ghcr.io/cloudnative-pg/postgresql:18.7-system-trixie@sha256:aa612272d7842711011a266d763111ff0ada3a61b7c040d1e6905654fdd5b0f5
+      image: ghcr.io/cloudnative-pg/postgresql:18.7-system-trixie@sha256:0da7b865df2a9fdc1f62db9c919c9ba3598aa817e76f45d4eff7b5f457e6bb61
       workingDir: /
       command: [sh, -ec]
       args:
