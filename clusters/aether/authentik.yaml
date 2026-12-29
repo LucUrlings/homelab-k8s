@@ -42,8 +42,15 @@ spec:
             - aether-hubble-oidc
             - aether-prometheus-oidc
             - aether-alertmanager-oidc
+            - aether-sonarr-oidc
+            - aether-radarr-oidc
+            - aether-prowlarr-oidc
+            - aether-sabnzbd-oidc
+            - aether-code-oidc
             - grafana-oidc
             - argocd-oidc
+            - jellyfin-oidc
+            - seerr-oidc
         worker:
           replicas: 1
           serviceAccountName: default

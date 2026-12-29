@@ -26,7 +26,7 @@ Use Longhorn for NVMe volumes and keep the media disk separate.
 
 - **`longhorn-local`** is the default, with one strict-local replica for each CloudNativePG instance. Let PostgreSQL handle database replication. Keep Watchtower separate and give Bugsink, Umami and Aveon individual databases and roles in a shared cluster.
 - **`longhorn`** is for application state such as Jellyfin configuration and Minecraft worlds. Start with one replica and increase selected volumes to two on separate nodes once capacity allows.
-- **Media** stays on the existing 22 TB ext4 HDD (12.82 TiB used). Preserve the files and export a common media and downloads tree over NFS. Give Jellyfin read-only media access and the automation apps write access. The disk and its host remain single points of failure.
+- **Media** now uses the 22 TB XFS disk on `aether-02` at `/var/mnt/storage`. The old ext4 media library was discarded. Mount `library/media` read-only for Jellyfin, `library/usenet` for SABnzbd and `library` for each importer, all directly on the NUC. Prowlarr can run on either node. Losing the NUC interrupts access for every client. Follow the [media restore guide](media.md) before merging or syncing the four media apps.
 
 ## Migration checklist
 
@@ -35,7 +35,7 @@ Use Longhorn for NVMe volumes and keep the media disk separate.
 - [ ] Add Metrics Server and measure peak usage. Set up Tinyauth with Google login and test Envoy routes before changing public traffic.
 - [ ] Check Backblaze B2 costs and retention. Restore a Longhorn backup and a PostgreSQL backup into isolated test workloads before moving real data.
 - [ ] Start with the website and Atlas. Rehearse a small PostgreSQL logical restore with Umami, then migrate Aveon and Bugsink. Check extensions and Redis state.
-- [ ] Test NFS permissions, imports and Jellyfin hardware acceleration. Stop SQLite writers before the final copy. Move Minecraft separately. Verify MinIO storage support and Time Machine discovery before moving the HDD.
+- [ ] Test local HDD permissions, imports and Jellyfin hardware acceleration. Stop SQLite writers before the final copy. Move Minecraft separately. Verify MinIO storage support and Time Machine discovery before moving the HDD.
 - [ ] Rehearse and time the Watchtower restore with `pg_stat_statements`. Pause writers and schedulers, reconcile RabbitMQ queues and MinIO objects, restore the final database and run migrations before restarting workers.
 - [ ] Move Devstation and CI runners last. Check for local-only images, nested volumes and workspaces before discarding build caches.
 

@@ -1,0 +1,72 @@
+# Based on Intel's standalone v0.37.3 GPU plugin. The NUC only needs DRM devices.
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: intel-gpu-plugin
+  namespace: intel-gpu
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: intel-gpu-plugin
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: intel-gpu-plugin
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: aether-02
+        kubernetes.io/arch: amd64
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: intel-gpu-plugin
+          image: docker.io/intel/intel-gpu-plugin:0.37.3@sha256:020e26fc01a9f22431af8e51b97506767a32f7e50599057546611d8399a0b28b
+          imagePullPolicy: IfNotPresent
+          args:
+            - -prefix=/host
+            - -shared-dev-num=1
+          env:
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+            - name: HOST_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.hostIP
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 40m
+              memory: 45Mi
+            limits:
+              cpu: 100m
+              memory: 115Mi
+          volumeMounts:
+            - name: drm
+              mountPath: /host/dev/dri
+              readOnly: true
+            - name: plugins
+              mountPath: /var/lib/kubelet/device-plugins
+            - name: cdi
+              mountPath: /var/run/cdi
+      volumes:
+        - name: drm
+          hostPath:
+            path: /dev/dri
+            type: Directory
+        - name: plugins
+          hostPath:
+            path: /var/lib/kubelet/device-plugins
+            type: Directory
+        - name: cdi
+          hostPath:
+            path: /var/run/cdi
+            type: DirectoryOrCreate

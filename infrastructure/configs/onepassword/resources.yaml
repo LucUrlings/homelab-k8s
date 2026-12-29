@@ -10,9 +10,12 @@ spec:
         - external-secrets
         - cert-manager
         - grafana
+        - aveon
         - postgresql
         - authentik
         - argocd
+        - jellyfin
+        - timemachine
   provider:
     onepasswordSDK:
       vault: Aether
