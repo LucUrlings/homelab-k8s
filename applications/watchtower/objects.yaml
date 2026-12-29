@@ -42,15 +42,15 @@ spec:
     name: watchtower-objects
     namespace: watchtower
   local:
-    path: /var/mnt/watchtower-s3/restore-01
+    path: /var/mnt/storage/watchtower-minio
   nodeAffinity:
     required:
       nodeSelectorTerms:
         - matchExpressions:
-            - key: storage.lucurlings.nl/watchtower
+            - key: kubernetes.io/hostname
               operator: In
               values:
-                - "true"
+                - aether-02
 ---
 apiVersion: v1
 kind: PersistentVolumeClaim

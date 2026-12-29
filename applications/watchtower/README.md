@@ -1,75 +1,59 @@
-# Watchtower migration
+# Watchtower on Aether
 
-This is the Sublevate application. Leave all nine Deployments at zero during recovery. The root manifests create a 2 GiB Longhorn claim for RabbitMQ, service names, configuration and secret references. Keep Argo CD directory recursion off. Neither `manual/` nor `exposure/` belongs in the initial sync.
+[Argo CD](../../clusters/aether/watchtower.yaml) tracks a list of files with manual sync. The first full sync brings up the database and creates storage, credentials, policies and three stopped Deployments. There is no public route. Keep the existing Docker stack stopped and retain independent copies of both archives.
 
-## Before the first start
+| Component | Placement | Initial state |
+| --- | --- | --- |
+| Dedicated PostgreSQL 18 | Ryzen `aether-01` | One 170 GiB local Longhorn instance. A temporary 30 GiB local PVC stages the archive. |
+| RabbitMQ 4.2.9 | Ryzen | Zero replicas, 2 GiB replicated Longhorn claim, no network clients |
+| MinIO AIStor | i3 `aether-02` | Zero replicas, fresh directory on the 22 TB disk. Only S3 port 9000 on the private Service. |
+| Web/API | Ryzen | Zero replicas, private port 8080. Release [6976e65](https://github.com/Sublevate/Watchtower/commit/6976e6566d37c09e601d899b62b6135ff6da0180). |
 
-* Keep the original hosts and media intact. Verify the encrypted parts, checksums and decryption key, then rehearse recovery on copies. A completed upload or a subset of downloaded objects cannot establish completeness. The cancelled MinIO ZIP is unusable.
-* Check the actual Docker image digests, environment overrides, bucket, hostname, client URLs, service UIDs and supported AIStor license. Pin any remaining mutable images. Use one application digest for the API, worker, scheduler and migrator. Keep the web dashboard behind an Authentik admin policy. The API relies on its reverse proxy for login. The web and compliance pods accept inbound traffic only from the labeled Envoy proxies on TCP 8080.
-* Pause the old scheduler and all writers for final copies. Record database counts, object counts and hashes, RabbitMQ vhosts, durable queue depths and consumers. Preserve any external encryption keys separately. Keep the three stores at one cutover point.
-* Review capacity. PostgreSQL uses two independent 150 GiB local claims on distinct nodes. The estimate starts from a roughly 100 GiB Docker volume. Budget extra space outside these claims for the dump, restore rehearsal and growth. RabbitMQ has two Longhorn copies when the cluster uses its current default. Replication alone cannot recover deleted data.
+PostgreSQL and the image store each have one copy. Keep independent backups. Longhorn replication of the broker cannot restore a matching database checkpoint. Confirm the current free space, including Longhorn reservations and the expected expanded database size, before creating volumes. The existing PostgreSQL cluster serving Authentik and Aveon is separate.
 
-## 1Password
+## Aether vault
 
-Use these item names and field names in the vault behind the `onepassword` ClusterSecretStore. Allow the `watchtower` namespace. The Secret values stay outside Git.
+The namespace can read through the shared store. Limit permission to create or modify ExternalSecrets in it. Prepare these items privately. The application receives a scoped S3 user and never the MinIO root account.
 
 | Item | Fields | Purpose |
 | --- | --- | --- |
-| `ghcr-pull` | `username`, `password` | GHCR credentials with package read access |
-| `watchtower-postgres` | `password` | New database owner `watchtower`. The app uses the CNPG read/write service. |
-| `watchtower-rabbitmq` | `username`, `password` | Existing broker account with AMQP and required management permissions |
-| `watchtower-s3` | `endpoint`, `bucket`, `useSsl`, `accessKey`, `secretKey` | Existing media bucket and scoped application key. Use a host and port without a scheme and a string boolean. Prefer TLS for external storage. |
-| `watchtower-minio` | `username`, `password`, `license` | Local AIStor option only. Preserve the restored deployment's credentials and license file contents. |
-| `watchtower-sentry` | `dsn` | Optional reporting |
-| `watchtower-push` | `publicKey`, `privateKey`, `subject` | Preserve existing Web Push keys for active subscriptions |
-| `watchtower-decider` | `apiKey` | Restore if the decider is used |
-| `watchtower-ebay` | `clientId`, `clientSecret` | Required for signature checks in the compliance worker and for the main application when eBay is enabled |
-| `watchtower-ebay-webhook` | `endpoint`, `verificationToken` | Required by the compliance API, including the exact registered callback URL |
+| `watchtower-postgres` | `password` | New password for the dedicated `watchtower` owner |
+| `watchtower-rabbitmq` | `username`, `password` | Existing broker credentials for monitoring the restored vhost |
+| `watchtower-minio` | `username`, `password`, `license` | New administrator and valid AIStor license contents |
+| `watchtower-s3` | `accessKey`, `secretKey` | Separate new bucket user, also created in MinIO |
+| `ghcr-pull` | `username`, `password` | Account and package read token for the private Watchtower image |
+| `aether-watch-oidc` | `password` | New client secret for `aether-watch`, only needed before publishing |
 
-Copy only the required ExternalSecret documents from `manual/integrations.yaml` into a top-level YAML file. Verify their Ready conditions with `kubectl get externalsecrets -n watchtower`. Restart affected pods after credentials change. External Secrets does not rotate existing database roles or broker accounts.
+## Recovery order
 
-## Restore in order
+1. Check the [HDD and prepare the directory](minio-setup.md#prepare-once). Sync the ExternalSecrets in Argo CD and verify they are Ready. Sync the rest of Watchtower without pruning. Leave all three Deployments at zero. Never apply the entire directory recursively.
+2. [Restore PostgreSQL](postgres-recovery.md) from the USB. Compare the public table and migration counts, saved searches, active jobs and unpublished outbox. The 82 migration IDs in the December 21 dump match this web release. Skip the migrator. For a later release, review the migration diff, make a recovery point and pin the same digest in the manual migrator and web image before considering a schema change.
+3. [Restore RabbitMQ](rabbitmq-recovery.md) from the same backup. Test the broker in isolation and stop it again. Keep all 18 historical node directories. Only the original active hostname serves the current queues. Starting a broker can expire messages even with no consumers.
+4. Reconcile the broker and database before resuming work. A published outbox entry may already be queued, consumed or dead-lettered. Unpublished entries can still be dispatched later. Compare ready, unacknowledged, failed and pending work by queue with the database and source records. Capture discrepancies and investigate privately. Never assume equal totals, purge queues, replay the whole outbox or mark pending jobs complete to force a match.
+5. [Start only MinIO and create the bucket](minio-setup.md#bring-up-only-minio). Keep existing database keys for later object recovery. The unrelated Images archive stays out of this deployment.
+6. After the broker check, replace its recovery label as described in the guide. Start one broker and one web replica in Git, sync manually and check the private API below. The management policy allows the web pod to reach TCP 15672. AMQP remains blocked. The UI can mutate data. Avoid actions that change jobs, queues or images.
 
-1. **Database.** Move `manual/postgres.yaml` into this directory by Git after approving the space and verifying the owner secret. Wait for both CNPG instances to be Ready. Recover the stopped PostgreSQL 18 data directory from a writable copy using the matching PostgreSQL image and volume layout on an isolated host. Export the application database with `pg_dump -Fc`. Restore into the dedicated empty `watchtower` database as its owner with `pg_restore --exit-on-error --no-owner --no-acl`. Have the database administrator prepare `pg_stat_statements` and reconcile any privileged extension entries in the dump. Check extension loading, table counts, sequence values, ownership and standby replay. Preserve a verified pre-migration backup.
-2. **Queues.** Restore the entire stopped `watchtower-rabbitmq-data` volume to the root of the RabbitMQ claim, including the hidden Erlang cookie, file modes and original ownership. Verify UID 100 and GID 101. Set the pod hostname in `rabbitmq.yaml` to the exact original short name from the restored `mnesia/rabbit@<hostname>` directory. The init container blocks an empty claim. Start one broker only, then confirm the account, permissions, queues and message counts before any consumers run. Default credentials only bootstrap a fresh store. See [RabbitMQ recovery requirements](https://www.rabbitmq.com/docs/backup).
-3. **Objects.** Choose one option below. Verify source and target inventories and read representative objects with the application key before migrating. Grant only the bucket and object permissions the application needs. It can try to create a missing bucket, so withhold bucket creation privileges to catch a mistyped bucket name.
-4. **Schema.** Run the one-time Job below from this directory after reconciling the application version with the restored schema. Review its output privately and stop on failure. There is no automatic retry or synchronization hook.
-5. **Application.** Change replicas through Git in stages. Start the private helpers and check memory and model downloads. The headless `decider` and `watchtower-decider` names preserve Compose discovery without guessing a port. Check its actual endpoint and application settings. Bring up one web pod and verify it locally. Then start one worker and the scheduler last, after confirming the old processes remain stopped. Compare health, object reads and queue movement against the source.
-6. **Optional integrations.** eBay defaults to Sandbox and the main application integration is disabled. Compare these settings to the source before cutover. Choose the same eBay environment for the application, compliance API and worker. The API needs the registered HTTPS endpoint and matching verification token. The worker needs the eBay client ID and secret to verify signatures. Test the exact callback path `/api/v1/marketplace/ebay/account-deletion` against its own backend. Verify that every other path requires the Authentik admin group and that a request from a different namespace cannot reach the web Service directly. Never publish broker management, database, object console or helper ports.
+The scheduler, worker, compliance components, decider and FlareSolverr are excluded from Argo CD. Manual manifests and exposure values also stay outside that list. Revisit image versions, permissions, policies, resource needs and the worker changes before enabling any of them. There is no public eBay callback.
+
+## Private web checks
+
+`/health` alone does not test the database, object store or broker. Use a loopback tunnel and a second terminal. Stop on any failed read. Review the Operations page privately and confirm there are no consumers. Keep the tunnel on localhost since the app relies on the gateway for authentication.
 
 ```sh
-kubectl create -f manual/migrate.yaml
-kubectl -n watchtower wait --for=condition=complete job/watchtower-migrator --timeout=30m
-kubectl -n watchtower logs job/watchtower-migrator
+kubectl -n watchtower rollout status deployment/watchtower-web --timeout=6m &&
+kubectl -n watchtower port-forward --address 127.0.0.1 svc/watchtower-web 18080:8080
 ```
 
-Once the web Deployment is running, use `kubectl -n watchtower port-forward svc/watchtower-web 8080:8080` and inspect `http://localhost:8080/health`.
+```sh
+for endpoint in health api/v1/marketplace/searches api/v1/operations/outbox api/v1/operations/broker; do
+  curl -q -fsS --max-time 30 -o /dev/null -w "$endpoint %{http_code}\n" "http://127.0.0.1:18080/$endpoint" || break
+done
+```
 
-## Object storage options
+## Public sign-in later
 
-* **External MinIO.** Leave `manual/minio.yaml` and `manual/objects.yaml` untouched. Set the S3 fields to the reachable object API. Verify TLS trust, bucket policy and connectivity from a pod. No media NFS mount is needed.
-* **Local AIStor.** Only use a supported, directly attached disk on a single verified node. Prepare a new directory at `/var/mnt/watchtower-s3/restore-01` on that disk. Restore into its `data/` child using a supported procedure on a separate recovery copy. Never point the PV at the original HDD, an NFS export or an empty directory on the system disk. Verify the filesystem, licensing, on-disk format, ownership (proposed 65534:65534), free space and object integrity. Adjust the provisional 1 TiB PV and claim sizes together before binding. The declared capacity does not enforce a quota. Label only the selected node `storage.lucurlings.nl/watchtower=true`. Create the sibling marker `.restore-verified` only after recovery checks pass. Move both manifests into the top level, confirm the claim binds, and set MinIO replicas to one. The marker belongs alongside the restored data directory, outside the bucket store. The local API endpoint is `watchtower-minio:9000` with `useSsl` set to `false`. This option depends on that node and disk.
+[The staged dashboard values](exposure/dashboard-values.yaml) preview the shared Authentik and Envoy configuration. Do not apply the rendered preview directly. Provision only the OIDC ExternalSecret first. Add the `watch` entry to the dashboard chart and mount `aether-watch-oidc` in Authentik in a separate reviewed change. Assign only the intended owner to `Watchtower Admins`. Verify an anonymous redirect, denial for a regular account and successful owner access at [watch.lucurlings.nl](https://watch.lucurlings.nl). No database, console, object or queue endpoint needs its own route.
 
-## Rollback
+## If recovery fails
 
-Stop the new scheduler, workers and API before restoring old traffic. If new writes or queue deliveries occurred, reconcile the database, objects and broker first. Keep both sets of data and prevent simultaneous writers. Review backup and restore automation separately before relying on this setup.
-
-## Release controls
-
-The parent app tracks `main`. This child requires a manual sync and reads only top-level YAML. Review the diff before syncing, including resources that can be created while replicas are zero. Sync again after each intentional change in Git. Leave automatic pruning off during recovery.
-
-Review the shared application prerequisites before the first sync. This namespace needs the `onepassword` store. Check the ExternalSecret conditions before starting a workload.
-
-### Optional administrator access
-
-**Hold this route.** The current dashboard chart removes app cookies and authorization headers. Apps with their own session cookies can lose sign-in. Test session handling privately and resolve any conflicts before adding a listener. Never forward Envoy identity tokens to an app to work around this.
-
-The files under `exposure/` are inputs for a later Git change. Keep them out of the application sync. Do not apply these two fragments as standalone resources.
-
-1. Complete private testing. The proposed URL is `https://watch.lucurlings.nl`. Follow the [dashboard access guide](../../infrastructure/configs/dashboard-access/README.md) using the `aether-watch-oidc` vault item and `aether-watch` client ID. Add the Secret name under Authentik's `blueprints.secrets` when the generated Secret is ready.
-2. Append `exposure/listener.yaml` as one item in the Envoy listener list. Merge `exposure/dashboard-values.yaml` into the dashboard chart's `values.yaml`, preserving other entries. Render the chart before committing. Verify the deny policy and `authentik Admins` binding. Keep native access controls on. The dashboard chart strips Authorization and Cookie headers. Confirm browser sessions and API calls still work in staging before publishing.
-3. Verify anonymous traffic redirects, a regular account is denied, and an administrator reaches only the intended service. Use cluster DNS for integrations. No shared header or query-string bypass is configured.
-
-### Optional public eBay callback
-
-`exposure/ebay-callback.yaml` is a separate, deliberately public exception on the protected listener. It requires the `admin-watch` listener and its default deny policy above. Leave it out until the registered endpoint, webhook verification, credentials, worker signature checks and queue processing are tested. This exception permits GET and POST to just the exact account-deletion path on a separate backend. Keep the route and policy under trusted admin control. Check a near-match, other methods, the site root and unverified requests. The web app must never accept unauthenticated public requests. Never publish the broker or object console.
+Keep writers and consumers stopped. Preserve the USB originals and inspect the target before any retry. Do not reapply a restore to a nonempty volume or database. If any writes occurred, reconcile them before reverting to the old stack. For an access problem, stop the web Deployment and revert the separate publishing change. Keep storage and the original broker node identity intact.

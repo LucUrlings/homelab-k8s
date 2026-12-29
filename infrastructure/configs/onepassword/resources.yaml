@@ -16,6 +16,7 @@ spec:
         - argocd
         - jellyfin
         - timemachine
+        - watchtower
   provider:
     onepasswordSDK:
       vault: Aether

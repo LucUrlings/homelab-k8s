@@ -11,7 +11,8 @@ spec:
     path: applications/watchtower
     directory:
       recurse: false
-      include: '*.yaml'
+      # No schedulers, consumers, compliance workloads or recovery Jobs during restore.
+      include: '{credentials.yaml,network-policy.yaml,postgres.yaml,storage.yaml,rabbitmq.yaml,objects.yaml,minio.yaml,settings.yaml,web.yaml}'
   destination:
     server: https://kubernetes.default.svc
     namespace: watchtower

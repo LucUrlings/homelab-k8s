@@ -12,6 +12,8 @@ spec:
         app.kubernetes.io/part-of: watchtower
     spec:
       automountServiceAccountToken: false
+      nodeSelector:
+        kubernetes.io/hostname: aether-01
       securityContext:
         runAsNonRoot: true
         runAsUser: 1654
@@ -23,7 +25,7 @@ spec:
         - name: ghcr-pull
       containers:
         - name: migrator
-          image: ghcr.io/sublevate/watchtower:latest
+          image: ghcr.io/sublevate/watchtower@sha256:7ce6e81de9d32565bd22ce1c577c8069dbdd2b604828fefc30bd50bea6d8219e
           imagePullPolicy: Always
           securityContext:
             allowPrivilegeEscalation: false

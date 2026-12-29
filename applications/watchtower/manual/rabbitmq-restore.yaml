@@ -1,0 +1,59 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: rabbitmq-restore
+  namespace: watchtower
+  labels:
+    watchtower.lucurlings.nl/recovery: "true"
+spec:
+  automountServiceAccountToken: false
+  enableServiceLinks: false
+  restartPolicy: Never
+  activeDeadlineSeconds: 3600
+  nodeSelector:
+    kubernetes.io/hostname: aether-01
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 100
+    runAsGroup: 101
+    fsGroup: 101
+    fsGroupChangePolicy: OnRootMismatch
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: restore
+      # Use the same Debian tools as pg-stage for GNU tar's PAX path and comparison support.
+      image: ghcr.io/cloudnative-pg/postgresql:18.7-system-trixie@sha256:aa612272d7842711011a266d763111ff0ada3a61b7c040d1e6905654fdd5b0f5
+      workingDir: /
+      command: [sh, -ec]
+      args:
+        - |
+          cd /claim
+          umask 077
+          tar --version | grep -q 'GNU tar'
+          entries=$(find . -mindepth 1 -maxdepth 1 ! -name lost+found -printf x -quit)
+          test -z "$entries"
+          mkdir .incoming
+          chmod g-s .incoming
+          sleep 3500
+      securityContext:
+        readOnlyRootFilesystem: true
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop: [ALL]
+      readinessProbe:
+        exec:
+          command: [test, -d, /claim/.incoming]
+        periodSeconds: 3
+      volumeMounts:
+        - name: data
+          mountPath: /claim
+        - name: staging
+          mountPath: /staging
+  volumes:
+    - name: data
+      persistentVolumeClaim:
+        claimName: watchtower-rabbitmq
+    - name: staging
+      emptyDir:
+        sizeLimit: 256Mi
