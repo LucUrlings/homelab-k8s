@@ -1,0 +1,96 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: watchtower-ebay-compliance-worker
+  namespace: watchtower
+spec:
+  replicas: 0
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: watchtower-ebay-compliance-worker
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: watchtower-ebay-compliance-worker
+        app.kubernetes.io/part-of: watchtower
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1654
+        runAsGroup: 1654
+        seccompProfile:
+          type: RuntimeDefault
+      terminationGracePeriodSeconds: 60
+      imagePullSecrets:
+        - name: ghcr-pull
+      containers:
+        - name: ebay-compliance-worker
+          image: ghcr.io/sublevate/watchtower-ebay-compliance:latest
+          imagePullPolicy: Always
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: 100m
+              memory: 64Mi
+            limits:
+              memory: 192Mi
+          envFrom:
+            - secretRef:
+                name: watchtower-sentry
+                optional: true
+            - secretRef:
+                name: watchtower-ebay
+                optional: false
+          env:
+            - name: Ebay__Environment
+              value: Sandbox
+            - name: DOTNET_ENVIRONMENT
+              value: Production
+            - name: ConnectionStrings__Postgres
+              valueFrom:
+                secretKeyRef:
+                  name: watchtower-postgres
+                  key: ConnectionStrings__Postgres
+            - name: RabbitMq__Host
+              value: watchtower-rabbitmq
+            - name: RabbitMq__Port
+              value: "5672"
+            - name: RabbitMq__UserName
+              valueFrom:
+                secretKeyRef:
+                  name: watchtower-rabbitmq
+                  key: username
+            - name: RabbitMq__Password
+              valueFrom:
+                secretKeyRef:
+                  name: watchtower-rabbitmq
+                  key: password
+          startupProbe:
+            exec:
+              command:
+                - dotnet
+                - Watchtower.EbayCompliance.dll
+                - worker
+                - --healthcheck
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 30
+          readinessProbe:
+            exec:
+              command:
+                - dotnet
+                - Watchtower.EbayCompliance.dll
+                - worker
+                - --healthcheck
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 3
+          args:
+            - worker

@@ -1,0 +1,62 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: watchtower-migrator
+  namespace: watchtower
+spec:
+  backoffLimit: 0
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: watchtower-migrator
+        app.kubernetes.io/part-of: watchtower
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector:
+        kubernetes.io/hostname: aether-01
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1654
+        runAsGroup: 1654
+        seccompProfile:
+          type: RuntimeDefault
+      terminationGracePeriodSeconds: 60
+      imagePullSecrets:
+        - name: ghcr-pull
+      containers:
+        - name: migrator
+          image: ghcr.io/sublevate/watchtower@sha256:7ce6e81de9d32565bd22ce1c577c8069dbdd2b604828fefc30bd50bea6d8219e
+          imagePullPolicy: Always
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+          envFrom:
+            - secretRef:
+                name: watchtower-sentry
+                optional: true
+            - secretRef:
+                name: watchtower-ebay
+                optional: true
+          env:
+            - name: DOTNET_ENVIRONMENT
+              value: Production
+            - name: ConnectionStrings__Postgres
+              valueFrom:
+                secretKeyRef:
+                  name: watchtower-postgres
+                  key: ConnectionStrings__Postgres
+            - name: Ebay__Enabled
+              value: "false"
+            - name: Ebay__Environment
+              value: Sandbox
+          workingDir: /app/migrator
+          command:
+            - dotnet
+            - /app/migrator/Watchtower.Migrator.dll
+      restartPolicy: Never

@@ -1,0 +1,91 @@
+# A restored broker is denied all traffic during recovery. This label is
+# applied only after verifying the queues, replacing the recovery label.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: watchtower-rabbitmq-management
+  namespace: watchtower
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: watchtower-rabbitmq
+      watchtower.lucurlings.nl/management: "true"
+  policyTypes: [Ingress, Egress]
+  egress: []
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: watchtower-web
+      ports:
+        - {protocol: TCP, port: 15672}
+---
+# Do not leave an unlabeled broker or an excluded internal workload open.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: watchtower-internal
+  namespace: watchtower
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/part-of: watchtower
+  policyTypes: [Ingress]
+  ingress: []
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: watchtower-postgres
+  namespace: watchtower
+spec:
+  podSelector:
+    matchLabels:
+      cnpg.io/cluster: watchtower-postgres
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: cnpg-system
+      ports:
+        - {protocol: TCP, port: 8000}
+    - from:
+        - podSelector:
+            matchLabels:
+              cnpg.io/cluster: watchtower-postgres
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/part-of: watchtower
+            matchExpressions:
+              - key: app.kubernetes.io/name
+                operator: In
+                values: [watchtower-pg-restore, watchtower-migrator, watchtower-web, watchtower-worker, watchtower-scheduler]
+      ports:
+        - {protocol: TCP, port: 5432}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: watchtower-envoy
+  namespace: watchtower
+spec:
+  podSelector:
+    matchExpressions:
+      - key: app.kubernetes.io/name
+        operator: In
+        values:
+          - watchtower-web
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: envoy-gateway-system
+          podSelector:
+            matchLabels:
+              gateway.lucurlings.nl/proxy: envoy
+      ports:
+        - protocol: TCP
+          port: 8080

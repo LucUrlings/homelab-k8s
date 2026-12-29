@@ -1,0 +1,84 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: watchtower-scheduler
+  namespace: watchtower
+spec:
+  replicas: 0
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: watchtower-scheduler
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: watchtower-scheduler
+        app.kubernetes.io/part-of: watchtower
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1654
+        runAsGroup: 1654
+        seccompProfile:
+          type: RuntimeDefault
+      terminationGracePeriodSeconds: 60
+      imagePullSecrets:
+        - name: ghcr-pull
+      containers:
+        - name: scheduler
+          image: ghcr.io/sublevate/watchtower:latest
+          imagePullPolicy: Always
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: 100m
+              memory: 192Mi
+          envFrom:
+            - secretRef:
+                name: watchtower-sentry
+                optional: true
+            - secretRef:
+                name: watchtower-ebay
+                optional: true
+            - configMapRef:
+                name: watchtower-scheduling
+          env:
+            - name: DOTNET_ENVIRONMENT
+              value: Production
+            - name: ConnectionStrings__Postgres
+              valueFrom:
+                secretKeyRef:
+                  name: watchtower-postgres
+                  key: ConnectionStrings__Postgres
+            - name: Ebay__Enabled
+              value: "false"
+            - name: Ebay__Environment
+              value: Sandbox
+          startupProbe:
+            exec:
+              command:
+                - dotnet
+                - Watchtower.Scheduler.dll
+                - --healthcheck
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 30
+          readinessProbe:
+            exec:
+              command:
+                - dotnet
+                - Watchtower.Scheduler.dll
+                - --healthcheck
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 3
+          workingDir: /app/scheduler
+          command:
+            - dotnet
+            - /app/scheduler/Watchtower.Scheduler.dll

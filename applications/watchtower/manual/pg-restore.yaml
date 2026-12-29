@@ -1,0 +1,115 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: watchtower-pg-restore
+  namespace: watchtower
+spec:
+  backoffLimit: 0
+  podReplacementPolicy: Failed
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: watchtower-pg-restore
+        app.kubernetes.io/part-of: watchtower
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      nodeSelector:
+        kubernetes.io/hostname: aether-01
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 26
+        runAsGroup: 26
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: restore
+          image: ghcr.io/cloudnative-pg/postgresql:18.7-system-trixie@sha256:aa612272d7842711011a266d763111ff0ada3a61b7c040d1e6905654fdd5b0f5
+          workingDir: /stage
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: 250m
+              memory: 256Mi
+          env:
+            - name: PGHOST
+              value: watchtower-postgres-rw
+            - name: PGDATABASE
+              value: watchtower
+            - name: PGUSER
+              value: watchtower
+            - name: PGSSLMODE
+              value: require
+            - name: PGCONNECT_TIMEOUT
+              value: "15"
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: watchtower-postgres
+                  key: password
+          command: [/bin/sh, -ec]
+          args:
+            - |
+              umask 077
+              export PATH=/usr/lib/postgresql/18/bin:/usr/bin:/bin LC_ALL=C
+              echo "Checking staged archive against the original checksum"
+              expected=$(cat expected.sha256)
+              test "$expected" = b1aa5761b2837b5066995db43dc1d1f367970752e7c036382fc3b130d147aca5
+              actual=$(sha256sum watchtower.dump)
+              test "$actual" = "$expected  watchtower.dump"
+              pg_restore --list watchtower.dump > /tmp/archive.list
+              awk '
+                $4 == "EXTENSION" && $5 == "-" && $6 == "pg_stat_statements" {next}
+                $4 == "COMMENT" && $5 == "-" && $6 == "EXTENSION" && $7 == "pg_stat_statements" {next}
+                $4 == "TABLE" && $5 == "DATA" && $6 == "public" && $7 == "marketplace_listings" {found=1}
+                {print}
+                END {if (!found) exit 1}
+              ' /tmp/archive.list > /tmp/restore.list
+
+              echo "Checking the empty Watchtower database and its owner"
+              ready=$(psql -XAtw -v ON_ERROR_STOP=1 <<'SQL'
+              SELECT current_database() = 'watchtower' AND current_user = 'watchtower'
+                AND NOT pg_is_in_recovery() AND current_setting('is_superuser') = 'off'
+                AND pg_get_userbyid(datdba) = current_user
+                AND EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'pg_stat_statements')
+                AND NOT EXISTS (
+                  SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+                  WHERE n.nspname !~ '^pg_' AND n.nspname <> 'information_schema'
+                    AND NOT EXISTS (
+                      SELECT 1 FROM pg_depend d
+                      WHERE d.classid = 'pg_class'::regclass AND d.objid = c.oid AND d.deptype = 'e'
+                    )
+                )
+              FROM pg_database WHERE datname = current_database();
+              SQL
+              )
+              test "$ready" = t || { echo "Target checks failed. Restore cancelled."; exit 1; }
+
+              echo "Restoring as watchtower in one transaction"
+              # PostgreSQL error context can include private data from COPY.
+              if ! pg_restore --no-password --dbname="$PGDATABASE" --single-transaction \
+                --exit-on-error --no-owner --no-acl --use-list=/tmp/restore.list \
+                watchtower.dump 2>/tmp/restore.err; then
+                echo "Restore failed. Inspect the target privately before retrying."
+                exit 1
+              fi
+              echo "Restore committed. Leave all application workloads stopped."
+          volumeMounts:
+            - name: archive
+              mountPath: /stage
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: archive
+          persistentVolumeClaim:
+            claimName: watchtower-pg-stage
+            readOnly: true
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi

@@ -1,0 +1,55 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: watchtower-pg-stage
+  namespace: watchtower
+spec:
+  storageClassName: longhorn-local
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 30Gi
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: watchtower-pg-stage
+  namespace: watchtower
+  labels:
+    app.kubernetes.io/name: watchtower-pg-stage
+    app.kubernetes.io/part-of: watchtower
+    watchtower.lucurlings.nl/recovery: "true"
+spec:
+  restartPolicy: Never
+  automountServiceAccountToken: false
+  enableServiceLinks: false
+  nodeSelector:
+    kubernetes.io/hostname: aether-01
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 26
+    runAsGroup: 26
+    fsGroup: 26
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: stage
+      image: ghcr.io/cloudnative-pg/postgresql:18.7-system-trixie@sha256:aa612272d7842711011a266d763111ff0ada3a61b7c040d1e6905654fdd5b0f5
+      command: [sleep, infinity]
+      workingDir: /stage
+      securityContext:
+        readOnlyRootFilesystem: true
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop: [ALL]
+      resources:
+        requests:
+          cpu: 100m
+          memory: 64Mi
+      volumeMounts:
+        - name: archive
+          mountPath: /stage
+  volumes:
+    - name: archive
+      persistentVolumeClaim:
+        claimName: watchtower-pg-stage

@@ -1,0 +1,132 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: watchtower-recovery
+  namespace: watchtower
+spec:
+  podSelector:
+    matchLabels:
+      watchtower.lucurlings.nl/recovery: "true"
+  policyTypes: [Ingress, Egress]
+  ingress: []
+  egress: []
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: watchtower-rabbitmq
+  namespace: watchtower
+spec:
+  selector:
+    app.kubernetes.io/name: watchtower-rabbitmq
+  ports:
+    - name: amqp
+      port: 5672
+      targetPort: amqp
+    - name: management
+      port: 15672
+      targetPort: management
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: watchtower-rabbitmq
+  namespace: watchtower
+spec:
+  replicas: 0
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: watchtower-rabbitmq
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: watchtower-rabbitmq
+        app.kubernetes.io/part-of: watchtower
+        watchtower.lucurlings.nl/recovery: "true"
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      nodeSelector:
+        kubernetes.io/hostname: aether-01
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 100
+        runAsGroup: 101
+        seccompProfile:
+          type: RuntimeDefault
+      terminationGracePeriodSeconds: 60
+      # Single-node Erlang short names resolve locally through the pod's /etc/hosts.
+      # The archived Compose hostname selects one of 18 separate node stores.
+      hostname: 8fd9d719d85a
+      initContainers:
+        - name: verify-restored-data
+          image: busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028
+          command:
+            - sh
+            - -ec
+            - |-
+              cd /var/lib/rabbitmq
+              node="rabbit@$(hostname -s)"
+              test "$(cat .restored-node)" = "$node"
+              test -s .erlang.cookie
+              test "$(stat -c '%u:%g:%a' .erlang.cookie)" = 100:101:400
+              test -s "mnesia/$node/rabbit_serial"
+              test -s "mnesia/$node-feature_flags"
+              test -d "mnesia/$node/msg_stores"
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/rabbitmq
+              subPath: store
+              readOnly: true
+      containers:
+        - name: rabbitmq
+          image: rabbitmq:4.2.9-management-alpine@sha256:3c183621981f7b5535650833a7bb7abf79fcce7dec753bf31ff7d1d221fce2c2
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+          ports:
+            - name: amqp
+              containerPort: 5672
+            - name: management
+              containerPort: 15672
+          # The restored broker holds its existing user database.
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/rabbitmq
+              subPath: store
+          startupProbe:
+            exec:
+              command:
+                - rabbitmq-diagnostics
+                - -q
+                - check_running
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 30
+          readinessProbe:
+            exec:
+              command:
+                - rabbitmq-diagnostics
+                - -q
+                - check_running
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 3
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: watchtower-rabbitmq
