@@ -63,3 +63,34 @@ users with exec or port-forward permissions can bypass browser login.
 
 If access checks fail, keep the deployment stopped. To take a running
 workspace offline, scale its deployment to zero and keep both claims.
+
+## Update proposals
+
+The [update workflow](../../.github/workflows/devstation-update.yml) checks
+upstream every six hours. Manual runs default to a dry run. For PR creation
+enable **Allow GitHub Actions to create and approve pull requests** in
+[Actions settings](https://github.com/LucUrlings/homelab-k8s/settings/actions).
+The workflow only proposes changes. Review the upstream chart and its CPU
+and memory defaults, merge the PR yourself, then sync Devstation manually.
+
+The [verifier](../../infrastructure/updates/devstation.py) checks the latest
+successful main run of `publish-nightly.yml` and its manifest and signing jobs.
+It resolves `nightly-<full SHA>` to an OCI index and verifies its digest
+with Cosign against the exact GitHub workflow, branch, issuer and commit.
+The signed publication number and both Linux image configs must match the
+run. A rebuild can change just the digest. A failed run cannot supply a
+new pin, even if it replaced the same commit's tag.
+
+From the repo root, with Python 3.9+, mikefarah/yq v4, curl and Cosign v3
+installed, run the offline tests and preview the live diff.
+
+```sh
+python3 -B -m unittest discover -s infrastructure/updates -v
+python3 infrastructure/updates/devstation.py
+```
+
+[Renovate](../../renovate.json) handles the other app image pins, including
+Watchtower's PostgreSQL image and the media restore helper. These are
+registry updates without Devstation's publisher-specific verification.
+The bot needs package read access for private images such as Watchtower.
+Existing Argo CD sync policies still apply after merge.

@@ -28,6 +28,23 @@
         "# renovate: datasource=docker depName=(?<depName>[^\\s]+)\\s+version: (?<currentValue>[^\\s]+)"
       ],
       "datasourceTemplate": "docker"
+    },
+    {
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^applications/.*\\.ya?ml$/",
+        "/^infrastructure/configs/.*\\.ya?ml$/"
+      ],
+      "matchStrings": ["(?:^|\\n)[ \\t]*imageName:[ \\t]*[\"']?(?<depName>ghcr\\.io/cloudnative-pg/postgresql):(?<currentValue>[^@\"'\\s]+)@(?<currentDigest>sha256:[a-f0-9]{64})"],
+      "datasourceTemplate": "docker",
+      "versioningTemplate": "docker"
+    },
+    {
+      "customType": "regex",
+      "managerFilePatterns": ["/^infrastructure/restore/media\\.py$/"],
+      "matchStrings": ["(?:^|\\n)COPY_IMAGE[ \\t]*=[ \\t]*[\"'](?<depName>docker\\.io/library/python):(?<currentValue>[^@\"'\\s]+)@(?<currentDigest>sha256:[a-f0-9]{64})[\"']"],
+      "datasourceTemplate": "docker",
+      "versioningTemplate": "docker"
     }
   ],
   "packageRules": [
@@ -40,6 +57,33 @@
       "groupName": null,
       "automerge": false,
       "labels": ["infrastructure", "upgrade"]
+    },
+    {
+      "description": "Only the verified publication workflow may update the Devstation chart and image",
+      "matchFileNames": ["clusters/aether/agent-devstation.yaml"],
+      "matchDepNames": [
+        "https://github.com/Sublevate/agent-devstation.git",
+        "ghcr.io/sublevate/agent-devstation"
+      ],
+      "enabled": false
+    },
+    {
+      "description": "Keep Watchtower PostgreSQL and restore tools on PostgreSQL 18",
+      "matchFileNames": ["applications/watchtower/**"],
+      "matchPackageNames": ["ghcr.io/cloudnative-pg/postgresql"],
+      "allowedVersions": "/^18\\.\\d+-system-trixie$/",
+      "groupName": "Watchtower PostgreSQL and restore tools",
+      "automerge": false
+    },
+    {
+      "description": "Propose promoted Watchtower web and migrator digests together",
+      "matchFileNames": [
+        "applications/watchtower/web.yaml",
+        "applications/watchtower/manual/migrate.yaml"
+      ],
+      "matchPackageNames": ["ghcr.io/sublevate/watchtower"],
+      "groupName": "Watchtower web and migrator",
+      "automerge": false
     }
   ]
 }
