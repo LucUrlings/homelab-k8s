@@ -40,10 +40,12 @@ spec:
   ingress:
     - from:
         - podSelector:
-            matchExpressions:
-              - key: app.kubernetes.io/name
-                operator: In
-                values: [watchtower-web, watchtower-worker]
+            matchLabels:
+              app.kubernetes.io/name: watchtower-web
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: watchtower-worker
+              app.kubernetes.io/component: worker-images
       ports:
         - protocol: TCP
           port: 9000
