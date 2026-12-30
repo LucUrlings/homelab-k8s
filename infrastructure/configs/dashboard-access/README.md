@@ -102,8 +102,20 @@ port-forwarding bypass browser authentication.
 
 ## Shared HTTPS listener
 
-The [Gateway](../gateway/gateway.yaml) uses the
-existing apex and wildcard certificate. The RabbitMQ hostname has a separate listener on port 443 so encoded virtual hosts such as `%2F` reach the console unchanged. Only the Authentik namespace may attach routes to that listener. The other hosts retain their existing path handling. Port 80 still redirects to HTTPS.
+The [Gateway](../gateway/gateway.yaml) uses one HTTPS listener for all
+hosts on the apex and wildcard certificate. Browsers can [reuse an HTTP/3
+connection](https://www.rfc-editor.org/rfc/rfc9114.html#section-3.3) across
+these hosts. Separate listeners can send a request to the original host’s
+route table and return a 404 before it reaches Authentik.
+
+The [client policy](../gateway/client-traffic-policy.yaml) preserves encoded
+slashes and backslashes on **all HTTPS routes**. RabbitMQ needs the encoded
+virtual host `%2F` in its [management API](https://www.rabbitmq.com/docs/4.2/management#reverse-proxy).
+Keep `proxyRawPath` enabled on the console proxy. Access rules apply to whole
+hosts. Before adding path-based access rules, check how the gateway and the
+application each interpret encoded separators.
+
+Port 80 still redirects to HTTPS.
 Envoy negotiates HTTP/2 or HTTP/1.1 over TCP 443. The
 [client policy](../gateway/client-traffic-policy.yaml) adds HTTP/3 over
 UDP 443 on the same Service. Forward both protocols to 192.168.1.241.
