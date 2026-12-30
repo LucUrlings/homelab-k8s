@@ -6,7 +6,7 @@ metadata:
 spec:
   project: default
   sources:
-    # 0.0.0-main.242.1 from Sublevate/Watchtower b35e8e5ab8fc32a303c4a156f0771e4449735475. Both app containers inherit the packaged image digest.
+    # 0.0.0-main.242.1 from Sublevate/Watchtower b35e8e5ab8fc32a303c4a156f0771e4449735475. Web, scheduler and scraping workers inherit the packaged image digest.
     - repoURL: oci://ghcr.io/sublevate/charts/watchtower
       targetRevision: "sha256:98d1018d78fab7ab3130836e39544edb973d7f23c366a2f3c3a41ddffccdf4e3"
       path: .
@@ -19,6 +19,13 @@ spec:
             kubernetes.io/hostname: aether-01
           imagePullSecrets:
             - name: ghcr-pull
+          images:
+            # Promoted from the same commit as the chart, run 52784254373.
+            compliance:
+              ref: ghcr.io/sublevate/watchtower-ebay-compliance@sha256:2242c76ca2ad78867a9330104dd5b6fa2b21f530023fc874b71ea2aec08bb207
+          ebay:
+            enabled: true
+            environment: Production
           components:
             web:
               enabled: true
@@ -29,17 +36,23 @@ spec:
                 enabled: false
             migrator:
               enabled: true
-            # Keep all processing off while reconciling the restored queues.
-            scheduler: {enabled: false}
-            worker-core: {enabled: false}
-            worker-chrono24: {enabled: false}
-            worker-ebay: {enabled: false}
+            # One publisher, one scheduler and one pod per enabled worker role.
+            scheduler: {enabled: true}
+            worker-core: {enabled: true}
+            worker-chrono24: {enabled: true}
+            worker-ebay: {enabled: true}
             worker-adverts: {enabled: false}
-            worker-images: {enabled: false}
-            ebay-compliance-api: {enabled: false}
-            ebay-compliance-worker: {enabled: false}
+            worker-images: {enabled: true}
+            ebay-compliance-api:
+              enabled: true
+              allowedHosts:
+                - watch.lucurlings.nl
+              # Only dashboard-access can attach routes for this hostname.
+              route:
+                enabled: false
+            ebay-compliance-worker: {enabled: true}
             decider: {enabled: false}
-            flaresolverr: {enabled: false}
+            flaresolverr: {enabled: true}
     - repoURL: https://github.com/LucUrlings/homelab-k8s.git
       targetRevision: main
       path: applications/watchtower

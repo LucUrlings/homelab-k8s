@@ -1,0 +1,55 @@
+{{- with .Values.dashboards.watch }}
+# The shared HTTPS listener reserves the Watchtower hostname for this namespace.
+# eBay verifies ownership with GET and sends signed notifications with POST.
+apiVersion: gateway.networking.k8s.io/v1
+kind: ReferenceGrant
+metadata:
+  name: watch-ebay-deletion
+  namespace: {{ .namespace }}
+spec:
+  from:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      namespace: {{ $.Release.Namespace }}
+  to:
+    - group: ""
+      kind: Service
+      name: watchtower-ebay-compliance-api
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: watch-ebay-deletion
+  namespace: {{ $.Release.Namespace }}
+spec:
+  parentRefs:
+    - name: envoy
+      namespace: networking
+      sectionName: https
+  hostnames:
+    - watch.{{ $.Values.domain }}
+  rules:
+    - matches:
+        - method: GET
+          path:
+            type: Exact
+            value: /api/v1/marketplace/ebay/account-deletion
+        - method: POST
+          path:
+            type: Exact
+            value: /api/v1/marketplace/ebay/account-deletion
+      {{- include "dashboard-access.proxy" (dict "service" "watchtower-ebay-compliance-api" "namespace" .namespace "port" 8080) | nindent 6 }}
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: SecurityPolicy
+metadata:
+  name: watch-ebay-deletion
+  namespace: {{ $.Release.Namespace }}
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: watch-ebay-deletion
+  authorization:
+    defaultAction: Allow
+{{- end }}

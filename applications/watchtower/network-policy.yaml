@@ -25,6 +25,44 @@ spec:
               app.kubernetes.io/name: console-rabbitmq
       ports:
         - {protocol: TCP, port: 15672}
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/part-of: watchtower
+              app.kubernetes.io/name: watchtower-worker
+            matchExpressions:
+              - key: app.kubernetes.io/component
+                operator: In
+                values: [worker-core, worker-chrono24, worker-ebay, worker-images]
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/part-of: watchtower
+            matchExpressions:
+              - key: app.kubernetes.io/name
+                operator: In
+                values: [watchtower-ebay-compliance-api, watchtower-ebay-compliance-worker]
+      ports:
+        - {protocol: TCP, port: 5672}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: watchtower-flaresolverr
+  namespace: watchtower
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: watchtower-flaresolverr
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/part-of: watchtower
+              app.kubernetes.io/name: watchtower-worker
+              app.kubernetes.io/component: worker-chrono24
+      ports:
+        - {protocol: TCP, port: 8191}
 ---
 # Do not leave an unlabeled broker or an excluded internal workload open.
 apiVersion: networking.k8s.io/v1
@@ -66,7 +104,7 @@ spec:
             matchExpressions:
               - key: app.kubernetes.io/name
                 operator: In
-                values: [watchtower-pg-restore, watchtower-migrator, watchtower-web, watchtower-worker, watchtower-scheduler]
+                values: [watchtower-pg-restore, watchtower-migrator, watchtower-web, watchtower-worker, watchtower-scheduler, watchtower-ebay-compliance-worker]
       ports:
         - {protocol: TCP, port: 5432}
 ---
@@ -82,6 +120,7 @@ spec:
         operator: In
         values:
           - watchtower-web
+          - watchtower-ebay-compliance-api
   policyTypes:
     - Ingress
   ingress:
