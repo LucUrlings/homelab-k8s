@@ -47,6 +47,7 @@ spec:
             - aether-prowlarr-oidc
             - aether-sabnzbd-oidc
             - aether-code-oidc
+            - aether-watch-oidc
             - grafana-oidc
             - argocd-oidc
             - jellyfin-oidc

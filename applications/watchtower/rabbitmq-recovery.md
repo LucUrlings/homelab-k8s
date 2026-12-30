@@ -1,5 +1,10 @@
 # Recover the private RabbitMQ broker
 
+This is a disaster recovery procedure for empty storage. The online manifests
+select management access and one replica. For an isolated restore first use
+the stopped deployment with the recovery label from `e4c173f`. Do not start
+the online deployment against unverified data or repeat this on a restored claim.
+
 The December 21 volume contains 18 historical node directories. The archived
 Compose file pins `rabbit@8fd9d719d85a` and defaults to 4.2.9 Alpine (UID 100,
 GID 101). Only this node has December file timestamps. An environment override could change those defaults. The broker was likely
