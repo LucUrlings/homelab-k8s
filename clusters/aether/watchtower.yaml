@@ -15,8 +15,6 @@ spec:
         valuesObject:
           standalone:
             enabled: false
-          nodeSelector:
-            kubernetes.io/hostname: aether-01
           imagePullSecrets:
             - name: ghcr-pull
           images:
@@ -27,7 +25,10 @@ spec:
             enabled: true
             environment: Production
           components:
+            # Keep application roles on the Ryzen. The browser can run on any eligible node.
             web:
+              nodeSelector: &ryzen
+                kubernetes.io/hostname: aether-01
               enabled: true
               allowedHosts:
                 - watch.lucurlings.nl
@@ -35,23 +36,25 @@ spec:
               route:
                 enabled: false
             migrator:
+              nodeSelector: *ryzen
               enabled: true
             # One publisher, one scheduler and one pod per enabled worker role.
-            scheduler: {enabled: true}
-            worker-core: {enabled: true}
-            worker-chrono24: {enabled: true}
-            worker-ebay: {enabled: true}
-            worker-adverts: {enabled: false}
-            worker-images: {enabled: true}
+            scheduler: {enabled: true, nodeSelector: *ryzen}
+            worker-core: {enabled: true, nodeSelector: *ryzen}
+            worker-chrono24: {enabled: true, nodeSelector: *ryzen}
+            worker-ebay: {enabled: true, nodeSelector: *ryzen}
+            worker-adverts: {enabled: false, nodeSelector: *ryzen}
+            worker-images: {enabled: true, nodeSelector: *ryzen}
             ebay-compliance-api:
+              nodeSelector: *ryzen
               enabled: true
               allowedHosts:
                 - watch.lucurlings.nl
               # Only dashboard-access can attach routes for this hostname.
               route:
                 enabled: false
-            ebay-compliance-worker: {enabled: true}
-            decider: {enabled: false}
+            ebay-compliance-worker: {enabled: true, nodeSelector: *ryzen}
+            decider: {enabled: false, nodeSelector: *ryzen}
             flaresolverr: {enabled: true}
     - repoURL: https://github.com/LucUrlings/homelab-k8s.git
       targetRevision: main

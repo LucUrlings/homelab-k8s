@@ -4,7 +4,7 @@
 
 | Owner | Resources |
 | --- | --- |
-| [Watchtower chart 0.0.0-main.242.1](https://github.com/Sublevate/Watchtower/commit/b35e8e5ab8fc32a303c4a156f0771e4449735475) | Web, migration hook, scheduler, four worker roles, FlareSolverr and both eBay compliance workloads on the Ryzen |
+| [Watchtower chart 0.0.0-main.242.1](https://github.com/Sublevate/Watchtower/commit/b35e8e5ab8fc32a303c4a156f0771e4449735475) | Web, migration hook, scheduler, four worker roles and both eBay compliance workloads on the Ryzen. One FlareSolverr pod can run on any eligible node |
 | Aether | One 170 GiB local CloudNativePG instance on the Ryzen, the restored RabbitMQ 4.2.9 broker and its replicated 2 GiB claim, AIStor on the i3, external secrets, settings and network policies |
 | Dashboard access | Watchtower route, eBay notification route and separate Authentik proxies for the two consoles |
 
@@ -42,7 +42,7 @@ The [compliance image](https://github.com/Sublevate/Watchtower/actions/runs/5278
 ## Start scheduled collection
 
 1. After [database recovery](postgres-recovery.md) and [broker inspection](rabbitmq-recovery.md), compare jobs, pending outbox messages and broker queues. Confirm the four source queues are empty with no active marketplace jobs. Keep the recovered claims and broker hostname. Check the production keyset and account-deletion notification settings.
-2. Keep the pinned release and schema unchanged for this rollout. Selectively sync both eBay ExternalSecrets and network policies first. Wait for both secrets to be Ready. Start the compliance Service, worker and API, then confirm the eBay challenge, a test notification and the Authentik redirect for the web app. Check the private media bucket and confirm capacity on aether-01.
+2. Keep the pinned release and schema unchanged for this rollout. Selectively sync both eBay ExternalSecrets and network policies first. Wait for both secrets to be Ready. Start the compliance Service, worker and API, then confirm the eBay challenge, a test notification and the Authentik redirect for the web app. Check the private media bucket. The four workers and scheduler request 2240 MiB and 500m CPU on aether-01. Allow another 2 GiB and 100m CPU on the node selected for FlareSolverr. Keep one browser replica because Chrono24 reuses sessions across requests.
 3. Selectively sync the internal browser Service and Deployment, then the web Deployment and workers. Check the rollouts and worker logs. The web pod restarts to load its eBay settings. Core can publish the pending price refresh and requeue unfinished deliveries. The image worker can fetch previously failed URLs encountered in new searches.
 4. In Operations → Queues and workers, resume marketplace images if paused, then Chrono24 and eBay detail and discovery. Start the scheduler by selectively syncing its Deployment. Check scheduler health, consumer counts, outbox publishing and recent runs. To stop new scheduled work, stop the scheduler and pause the affected queues. Neither action cancels existing jobs.
 
