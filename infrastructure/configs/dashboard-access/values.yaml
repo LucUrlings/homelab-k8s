@@ -68,6 +68,14 @@ dashboards:
     namespace: watchtower
     service: watchtower-web
     port: 8080
+    # Cancellation settles related crawl runs before verifying the broker purge.
+    postTimeout:
+      request: 240s
+      paths:
+        - /api/v1/operations/queues/chrono24.discovery/cancel
+        - /api/v1/operations/queues/chrono24.detail/cancel
+        - /api/v1/operations/queues/ebay.discovery/cancel
+        - /api/v1/operations/queues/ebay.detail/cancel
 
 # Jellyfin handles its own permissions. Argo CD and Grafana remain admin-only.
 # Only the two adopted registrations retain their original OAuth grants.
