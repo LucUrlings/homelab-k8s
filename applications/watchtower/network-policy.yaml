@@ -17,6 +17,12 @@ spec:
         - podSelector:
             matchLabels:
               app.kubernetes.io/name: watchtower-web
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: authentik
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: console-rabbitmq
       ports:
         - {protocol: TCP, port: 15672}
 ---

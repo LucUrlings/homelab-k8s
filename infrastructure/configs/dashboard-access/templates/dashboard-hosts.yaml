@@ -2,6 +2,11 @@
 {{- range $slug, $_ := .Values.dashboards }}
 {{- $hosts = append $hosts (printf "%s.%s" $slug $.Values.domain) }}
 {{- end }}
+{{- range $slug, $client := .Values.nativeClients }}
+{{- if $client.consoleUpstream }}
+{{- $hosts = append $hosts (printf "%s.%s" $slug $.Values.domain) }}
+{{- end }}
+{{- end }}
 # Keep the old namespace boundary for dashboard names on the shared listener.
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
@@ -26,7 +31,7 @@ spec:
           (!has(p.group) || p.group == 'gateway.networking.k8s.io') &&
           (!has(p.kind) || p.kind == 'Gateway') &&
           (has(p.namespace) ? p.namespace : request.namespace) == 'networking' &&
-          (!has(p.sectionName) || p.sectionName == 'https'))
+          (!has(p.sectionName) || p.sectionName in ['https', 'rabbitmq-https']))
   validations:
     - expression: >-
         has(object.spec.hostnames) && size(object.spec.hostnames) > 0 &&

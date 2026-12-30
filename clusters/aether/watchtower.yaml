@@ -45,8 +45,8 @@ spec:
       path: applications/watchtower
       directory:
         recurse: false
-        # The HDD store and one-time recovery jobs are separate from app upgrades.
-        include: '{credentials.yaml,network-policy.yaml,postgres.yaml,storage.yaml,rabbitmq.yaml,settings.yaml}'
+        # Include the i3 object store. Keep all manual preparation and recovery jobs outside Argo CD.
+        include: '{credentials.yaml,network-policy.yaml,postgres.yaml,storage.yaml,rabbitmq.yaml,settings.yaml,objects.yaml,minio.yaml}'
   destination:
     server: https://kubernetes.default.svc
     namespace: watchtower

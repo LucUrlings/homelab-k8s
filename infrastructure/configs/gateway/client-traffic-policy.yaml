@@ -13,3 +13,19 @@ spec:
       sectionName: https
   # Advertise HTTP/3 on UDP 443 alongside the default HTTP/2 and HTTP/1.1 on TCP.
   http3: {}
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: ClientTrafficPolicy
+metadata:
+  name: envoy-rabbitmq-https
+  namespace: networking
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: envoy
+      sectionName: rabbitmq-https
+  # RabbitMQ management URLs encode the default virtual host as %2F.
+  path:
+    escapedSlashesAction: KeepUnchanged
+  http3: {}
