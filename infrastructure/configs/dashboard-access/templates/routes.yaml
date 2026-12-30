@@ -1,3 +1,14 @@
+{{- define "dashboard-access.proxy" -}}
+filters:
+  - type: RequestHeaderModifier
+    requestHeaderModifier:
+      remove: [Authorization, Cookie]
+backendRefs:
+  - name: {{ .service }}
+    namespace: {{ .namespace }}
+    port: {{ .port }}
+{{- end }}
+
 {{- range $slug, $app := .Values.dashboards }}
 ---
 apiVersion: gateway.networking.k8s.io/v1
@@ -28,12 +39,20 @@ spec:
   hostnames:
     - {{ $slug }}.{{ $.Values.domain }}
   rules:
-    - filters:
-        - type: RequestHeaderModifier
-          requestHeaderModifier:
-            remove: [Authorization, Cookie]
-      backendRefs:
-        - name: {{ $app.service }}
-          namespace: {{ $app.namespace }}
-          port: {{ $app.port }}
+    {{- with $app.postTimeout }}
+    - matches:
+        {{- range $path := .paths }}
+        - method: POST
+          path:
+            type: Exact
+            value: {{ $path | quote }}
+        {{- else }}
+        {{- fail "postTimeout.paths must contain an exact path" }}
+        {{- end }}
+      timeouts:
+        request: {{ required "postTimeout.request must be set" .request | quote }}
+      {{- include "dashboard-access.proxy" $app | nindent 6 }}
+    {{- end }}
+    -
+      {{- include "dashboard-access.proxy" $app | nindent 6 }}
 {{- end }}
