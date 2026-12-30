@@ -32,7 +32,7 @@ kubectl -n kube-system logs job/prepare-watchtower-objects
 
 ## Bring up only MinIO
 
-After the initial manual sync, confirm both secrets are ready and the claim is bound.
+After preparing the disk, add `objects.yaml` and `minio.yaml` to the Git directory include list in the [Watchtower Application](../../clusters/aether/watchtower.yaml). Keep the MinIO replicas at zero. Review the diff and manually sync just the new storage resources, Service, NetworkPolicy and stopped MinIO Deployment. Confirm both secrets are ready and the claim is bound.
 
 ```sh
 kubectl -n watchtower wait --for=condition=Ready externalsecret/watchtower-minio externalsecret/watchtower-s3 --timeout=3m

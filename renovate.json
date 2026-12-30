@@ -74,16 +74,6 @@
       "allowedVersions": "/^18\\.\\d+-system-trixie$/",
       "groupName": "Watchtower PostgreSQL and restore tools",
       "automerge": false
-    },
-    {
-      "description": "Propose promoted Watchtower web and migrator digests together",
-      "matchFileNames": [
-        "applications/watchtower/web.yaml",
-        "applications/watchtower/manual/migrate.yaml"
-      ],
-      "matchPackageNames": ["ghcr.io/sublevate/watchtower"],
-      "groupName": "Watchtower web and migrator",
-      "automerge": false
     }
   ]
 }

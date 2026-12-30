@@ -1,45 +1,39 @@
 # Watchtower on Aether
 
-[Argo CD](../../clusters/aether/watchtower.yaml) tracks a list of files with manual sync. Use selective sync for the restored system. The web UI and API share [watch.lucurlings.nl](https://watch.lucurlings.nl) behind Envoy and Authentik. Only members of `Watchtower Admins` have access. Keep the Docker stack stopped and retain independent copies of both archives.
+[Watchtower](https://watch.lucurlings.nl) uses the existing Envoy and Authentik route for `Watchtower Admins`. The [manual Argo CD Application](../../clusters/aether/watchtower.yaml) combines the upstream Helm chart with a Git directory of Aether resources. Use the same Application and release name so the web Service, Deployment and network policy selectors keep their identities.
 
-| Component | Placement | Desired state |
-| --- | --- | --- |
-| Dedicated PostgreSQL 18 | Ryzen `aether-01` | One 170 GiB local Longhorn instance. The temporary 30 GiB claim stages the archive. |
-| RabbitMQ 4.2.9 | Ryzen | One replica on the restored 2 GiB replicated volume. Only web can reach management on 15672. AMQP ingress stays blocked. |
-| MinIO AIStor | i3 `aether-02` | Zero replicas. Defer the fresh store on the 22 TB disk. |
-| Web/API | Ryzen | One replica. Envoy forwards to the internal Service on port 8080. Release [6976e65](https://github.com/Sublevate/Watchtower/commit/6976e6566d37c09e601d899b62b6135ff6da0180). |
+| Owner | Resources |
+| --- | --- |
+| [Watchtower chart 0.0.0-main.242.1](https://github.com/Sublevate/Watchtower/commit/b35e8e5ab8fc32a303c4a156f0771e4449735475) | One web pod and a migration hook on the Ryzen, plus the internal web Service on port 8080 |
+| Aether | One 170 GiB local CloudNativePG instance on the Ryzen, the restored RabbitMQ 4.2.9 broker and its replicated 2 GiB claim, external secrets, settings and network policies |
+| Dashboard access | The existing authenticated route, security policy and service grant |
 
-PostgreSQL and the image store each have one copy. Keep independent backups. Longhorn replication of the broker cannot restore a matching database checkpoint. Confirm the current free space, including Longhorn reservations and the expected expanded database size, before creating volumes. The existing PostgreSQL cluster serving Authentik and Aveon is separate.
+The chart digest selects the package built by [the upstream publication](https://github.com/Sublevate/Watchtower/actions/runs/52784254564). Both workloads inherit its embedded application image digest. For an update, verify the chart and image came from the same successful run, compare migrations, and change the chart digest and release reference together.
+
+Keep the Docker stack stopped and preserve independent copies of both archives. All five worker roles, the scheduler, compliance, Decider and FlareSolverr are disabled. The web app uses RabbitMQ management on 15672. AMQP ingress remains blocked. Reconcile restored database work and queue deliveries before enabling processing. Preserve dead letters.
 
 ## Aether vault
 
-The namespace can read through the shared store. Limit permission to create or modify ExternalSecrets in it. Prepare these items privately. The application receives a scoped S3 user and never the MinIO root account.
+The [repository credential](../../clusters/aether/watchtower-repository.yaml) supplies Argo CD with read access to the exact OCI chart repository. The web and migrator pods use the existing image pull Secret in `watchtower`. Both credentials use the same `ghcr-pull` vault item. Its account must be able to read both packages. Limit access to ExternalSecrets in these namespaces.
 
 | Item | Fields | Purpose |
 | --- | --- | --- |
-| `watchtower-postgres` | `password` | New password for the dedicated `watchtower` owner |
-| `watchtower-rabbitmq` | `username`, `password` | Existing broker credentials for monitoring the restored vhost |
-| `watchtower-minio` | `username`, `password`, `license` | Administrator and AIStor license, deferred until object storage setup |
-| `watchtower-s3` | `accessKey`, `secretKey` | Required by web at startup. Provision the matching bucket user when enabling MinIO |
-| `ghcr-pull` | `username`, `password` | Account and package read token for the private Watchtower image |
-| `aether-watch-oidc` | `username`, `password` | New client secret for `aether-watch`, only needed before publishing |
+| `ghcr-pull` | `username`, `password` | Read the Watchtower application image and chart |
+| `watchtower-postgres` | `password` | Dedicated database owner |
+| `watchtower-rabbitmq` | `username`, `password` | Management access to the restored broker |
+| `watchtower-s3` | `accessKey`, `secretKey` | Web configuration for the scoped media account |
+| `aether-watch-oidc` | `password` | Existing Authentik client secret |
 
-## Publish the restored system
+## Roll out the web release
 
-1. Confirm the [database restore](postgres-recovery.md) committed and the [isolated broker inspection](rabbitmq-recovery.md) finished with zero consumers. Preserve the restored RabbitMQ node name and version. The 82 migration IDs in the December 21 dump match this web release. Skip the migrator.
-2. Before merging, provision the `aether-watch-oidc` ExternalSecret in `authentik` from the [dashboard chart](../../infrastructure/configs/dashboard-access/README.md). Wait for Ready before Authentik mounts the secret. Stage only the three required web secrets, the two web ConfigMaps, the web and broker Services and the NetworkPolicies. Confirm the existing PostgreSQL secret is Ready. Keep the web and broker stopped during staging.
-3. After merge, check the shared dashboard and Authentik applications. Confirm the `aether-watch` application has a single enforced binding to the standalone `Watchtower Admins` group. Assign only the owner. Check the HTTPRoute and SecurityPolicy named `dashboard-watch` are accepted and the Service reference resolves. Anonymous requests for both `/` and `/api/v1/operations/broker` must redirect to Authentik. Do not exempt any path from OIDC.
-4. Manually sync only the RabbitMQ Deployment. Check the recovered queues and verify zero consumers and unacknowledged deliveries before syncing only the web Deployment. Never sync the entire app for this step. No migration, restoration, object store or consumer should start.
-5. Check anonymous redirects again. Use fresh browser sessions to verify denial for a regular user and access for the owner. Check saved searches and Operations, including broker and outbox. The health endpoint alone cannot verify these dependencies. Avoid actions that change jobs, queues or images.
+1. Confirm the [database restore](postgres-recovery.md) committed and the [broker inspection](rabbitmq-recovery.md) finished. Keep the recovered claims and broker hostname. Check the current recovery point and compare the database migration history with the release. Both inventories have 82 IDs through `20261210211500_ExcludeTypeBListings` for this cutover.
+2. Wait for the root app to refresh the child and for `argocd/watchtower-repository` to be Ready. Check that the private chart renders and that Argo CD reports no comparison errors. If GHCR denies access, check the chart package permissions for the existing pull account.
+3. Before sync, confirm the PostgreSQL cluster is Ready, the four Watchtower ExternalSecrets are Ready, the access policies are in place and there is no previous migration Job. The hook needs existing credentials, network access and a writable database. On an empty cluster first provision and restore the data services separately.
+4. Review the diff, including the migration hook. Expect no new database, storage, broker identity, public route or consumers. Keep pruning off. Run a full manual sync of `watchtower`. [Selective sync skips hooks](https://argo-cd.readthedocs.io/en/stable/user-guide/sync-waves/#how-phases-work). The migrator runs before the web Deployment is replaced. Allow for a brief interruption. Review a failed Job before retrying.
+5. Check the successful migration in Argo CD, web rollout and broker queues. Compare ready counts against the inventory and confirm zero consumers and unacknowledged deliveries. Anonymous requests for both `/` and `/api/v1/operations/broker` should redirect to Authentik. Verify the owner can view saved searches and broker statistics, and a regular user is denied. Avoid actions that change jobs or images.
 
-The scheduler, worker, compliance components, decider and FlareSolverr remain outside Argo CD. There is no public eBay callback. Reconcile queued, running, deferred and unpublished work with RabbitMQ before enabling any processing. Preserve dead letters. A published outbox entry may already be queued, consumed or dead-lettered.
+## Later steps and recovery
 
-## Later steps
+[MinIO and the HDD](minio-setup.md) remain outside this sync until the i3 disk and license are ready. Keep the original database keys and image backup. Avoid repair, cleanup and bulk downloads while the store is absent.
 
-[Prepare the HDD and enable MinIO](minio-setup.md#prepare-once) separately. Images remain unavailable until object storage is configured and the relevant objects exist. Preserve database keys for later recovery. Do not trigger repair, cleanup or re-downloads. The separate Images archive belongs to another service.
-
-For a new web release, review the migration diff, make a recovery point and pin the same digest in the manual migrator and web image before considering a schema change.
-
-## If recovery fails
-
-Keep writers and consumers stopped. Preserve the USB originals and inspect the target before any retry. Do not reapply a restore to a nonempty volume or database. If any writes occurred, reconcile them before reverting to the old stack. For an access problem, stop the web Deployment and review the route and policy before restarting. Keep storage and the original broker node identity intact.
+If a hook fails, inspect the Job and database state. For a web-only regression with unchanged schema, revert the release change in Git and manually sync the reviewed revision. Stop writers and plan recovery before any schema rollback. Never rerun a restore against a nonempty target.
