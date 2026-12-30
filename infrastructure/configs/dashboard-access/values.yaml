@@ -72,6 +72,20 @@ dashboards:
 # Jellyfin handles its own permissions. Argo CD and Grafana remain admin-only.
 # Only the two adopted registrations retain their original OAuth grants.
 nativeClients:
+  rabbitmq:
+    title: RabbitMQ
+    adminGroup: RabbitMQ Admins
+    launchPath: /
+    callbackPath: /oauth2/callback
+    refreshTokens: false
+    consoleUpstream: http://watchtower-rabbitmq.watchtower.svc:15672
+  minio:
+    title: MinIO
+    adminGroup: MinIO Admins
+    launchPath: /
+    callbackPath: /oauth2/callback
+    refreshTokens: false
+    consoleUpstream: http://watchtower-minio-console.watchtower.svc:9001
   grafana:
     preserveLegacyGrants: true
     title: Grafana

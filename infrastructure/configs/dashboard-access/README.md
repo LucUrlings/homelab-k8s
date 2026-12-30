@@ -20,6 +20,14 @@ to the same persistent workspace. Keep this group limited to its owner.
 under the same `watch` host. Keep `Watchtower Admins` limited to its owner.
 The API includes operations that can change the restored database and queues.
 
+## Console proxies
+
+The [Watchtower consoles](../../../applications/watchtower/README.md#console-access) use two independent OAuth2 Proxy clients. RabbitMQ needs browser-supplied HTTP Basic credentials. The AIStor Console needs its own session cookie. The standard dashboard filter removes both, so each console uses its own OIDC proxy and retains its application login.
+
+Each console route targets only its proxy in the Authentik namespace on port 4180. The route-level policy allows traffic to this proxy and enforces CSRF protection. No route or ReferenceGrant points to either raw console. The proxy checks the issuer and exact group, and Authentik checks a separate group binding per client. Sessions expire after 15 minutes. Keep both groups restricted to the owner.
+
+Before merging, create `rabbitmq-oidc` and `minio-oidc` in Aether. Set the usernames to `aether-rabbitmq` and `aether-minio`. Generate independent client passwords and independent URL-safe base64 cookie keys with 32 bytes of entropy. Store each key in a concealed `cookieSecret` field. Stage only the two ExternalSecrets first and wait for Ready before Authentik mounts them. Restart the corresponding proxy when rotating its environment secrets.
+
 ## Native OIDC applications
 
 The native blueprint matches providers by the existing client ID,
@@ -94,8 +102,8 @@ port-forwarding bypass browser authentication.
 
 ## Shared HTTPS listener
 
-The [Gateway](../gateway/gateway.yaml) exposes one HTTPS listener with the
-existing apex and wildcard certificate. Port 80 still redirects to HTTPS.
+The [Gateway](../gateway/gateway.yaml) uses the
+existing apex and wildcard certificate. The RabbitMQ hostname has a separate listener on port 443 so encoded virtual hosts such as `%2F` reach the console unchanged. Only the Authentik namespace may attach routes to that listener. The other hosts retain their existing path handling. Port 80 still redirects to HTTPS.
 Envoy negotiates HTTP/2 or HTTP/1.1 over TCP 443. The
 [client policy](../gateway/client-traffic-policy.yaml) adds HTTP/3 over
 UDP 443 on the same Service. Forward both protocols to 192.168.1.241.

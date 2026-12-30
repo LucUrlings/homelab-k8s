@@ -27,6 +27,23 @@ spec:
           selector:
             matchLabels:
               gateway.lucurlings.nl/allow: "true"
+    - name: rabbitmq-https
+      hostname: rabbitmq.lucurlings.nl
+      protocol: HTTPS
+      port: 443
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - kind: Secret
+            name: wildcard-lucurlings-nl-tls
+      allowedRoutes:
+        kinds:
+          - kind: HTTPRoute
+        namespaces:
+          from: Selector
+          selector:
+            matchLabels:
+              kubernetes.io/metadata.name: authentik
     - name: http
       protocol: HTTP
       port: 80

@@ -48,6 +48,8 @@ spec:
             - aether-sabnzbd-oidc
             - aether-code-oidc
             - aether-watch-oidc
+            - rabbitmq-oidc
+            - minio-oidc
             - grafana-oidc
             - argocd-oidc
             - jellyfin-oidc
