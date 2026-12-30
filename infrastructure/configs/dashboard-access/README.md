@@ -10,11 +10,15 @@ Aether vault.
 | Clients | Blueprint | Where login is handled |
 | --- | --- | --- |
 | Grafana, Argo CD, Jellyfin and Seerr | `native-oidc` | Each application's existing OIDC integration |
-| Longhorn, Hubble, Prometheus, Alertmanager, Sonarr, Radarr, Prowlarr, SABnzbd and Devstation | `dashboard-oidc` | Envoy on each dashboard route |
+| Longhorn, Hubble, Prometheus, Alertmanager, Sonarr, Radarr, Prowlarr, SABnzbd, Devstation and Watchtower | `dashboard-oidc` | Envoy on each dashboard route |
 
 The [Devstation editor](../../../applications/agent-devstation/README.md)
 uses the `code` slug. Membership in `Devstation Admins` grants shell access
 to the same persistent workspace. Keep this group limited to its owner.
+
+[Watchtower](../../../applications/watchtower/README.md) exposes the UI and API
+under the same `watch` host. Keep `Watchtower Admins` limited to its owner.
+The API includes operations that can change the restored database and queues.
 
 ## Native OIDC applications
 

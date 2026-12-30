@@ -62,6 +62,12 @@ dashboards:
     namespace: agent-devstation
     service: agent-devstation
     port: 8080
+  watch:
+    title: Watchtower
+    adminGroup: Watchtower Admins
+    namespace: watchtower
+    service: watchtower-web
+    port: 8080
 
 # Jellyfin handles its own permissions. Argo CD and Grafana remain admin-only.
 # Only the two adopted registrations retain their original OAuth grants.

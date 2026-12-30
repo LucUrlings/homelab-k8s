@@ -33,7 +33,7 @@ metadata:
   name: watchtower-rabbitmq
   namespace: watchtower
 spec:
-  replicas: 0
+  replicas: 1
   strategy:
     type: Recreate
   selector:
@@ -44,7 +44,7 @@ spec:
       labels:
         app.kubernetes.io/name: watchtower-rabbitmq
         app.kubernetes.io/part-of: watchtower
-        watchtower.lucurlings.nl/recovery: "true"
+        watchtower.lucurlings.nl/management: "true"
     spec:
       automountServiceAccountToken: false
       enableServiceLinks: false
@@ -87,7 +87,9 @@ spec:
               readOnly: true
       containers:
         - name: rabbitmq
-          image: rabbitmq:4.4.2-management-alpine@sha256:83234e1db7e689cc6cdc0bc1f2d05ca73262f172d5755964d02231332a996794
+          # Keep the broker version used for the offline restore and isolated inspection.
+          # Review data format upgrades separately before changing this pin.
+          image: rabbitmq:4.2.9-management-alpine@sha256:3c183621981f7b5535650833a7bb7abf79fcce7dec753bf31ff7d1d221fce2c2
           imagePullPolicy: IfNotPresent
           securityContext:
             allowPrivilegeEscalation: false
