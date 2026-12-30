@@ -1,0 +1,35 @@
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: watchtower-repository
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  refreshInterval: 12h
+  secretStoreRef:
+    name: onepassword
+    kind: ClusterSecretStore
+  target:
+    name: watchtower-repository
+    creationPolicy: Owner
+    deletionPolicy: Retain
+    template:
+      engineVersion: v2
+      type: Opaque
+      metadata:
+        labels:
+          argocd.argoproj.io/secret-type: repository
+      data:
+        type: oci
+        url: oci://ghcr.io/sublevate/charts/watchtower
+        project: default
+        username: '{{ .username }}'
+        password: '{{ .password }}'
+  data:
+    - secretKey: username
+      remoteRef:
+        key: ghcr-pull/username
+    - secretKey: password
+      remoteRef:
+        key: ghcr-pull/password

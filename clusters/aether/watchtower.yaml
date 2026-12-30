@@ -5,24 +5,55 @@ metadata:
   namespace: argocd
 spec:
   project: default
-  source:
-    repoURL: https://github.com/LucUrlings/homelab-k8s.git
-    targetRevision: main
-    path: applications/watchtower
-    directory:
-      recurse: false
-      # No schedulers, consumers, compliance workloads or recovery Jobs during restore.
-      include: '{credentials.yaml,network-policy.yaml,postgres.yaml,storage.yaml,rabbitmq.yaml,objects.yaml,minio.yaml,settings.yaml,web.yaml}'
+  sources:
+    # 0.0.0-main.242.1 from Sublevate/Watchtower b35e8e5ab8fc32a303c4a156f0771e4449735475. Both app containers inherit the packaged image digest.
+    - repoURL: oci://ghcr.io/sublevate/charts/watchtower
+      targetRevision: "sha256:98d1018d78fab7ab3130836e39544edb973d7f23c366a2f3c3a41ddffccdf4e3"
+      path: .
+      helm:
+        releaseName: watchtower
+        valuesObject:
+          standalone:
+            enabled: false
+          nodeSelector:
+            kubernetes.io/hostname: aether-01
+          imagePullSecrets:
+            - name: ghcr-pull
+          components:
+            web:
+              enabled: true
+              allowedHosts:
+                - watch.lucurlings.nl
+              # dashboard-access owns the authenticated route.
+              route:
+                enabled: false
+            migrator:
+              enabled: true
+            # Keep all processing off while reconciling the restored queues.
+            scheduler: {enabled: false}
+            worker-core: {enabled: false}
+            worker-chrono24: {enabled: false}
+            worker-ebay: {enabled: false}
+            worker-adverts: {enabled: false}
+            worker-images: {enabled: false}
+            ebay-compliance-api: {enabled: false}
+            ebay-compliance-worker: {enabled: false}
+            decider: {enabled: false}
+            flaresolverr: {enabled: false}
+    - repoURL: https://github.com/LucUrlings/homelab-k8s.git
+      targetRevision: main
+      path: applications/watchtower
+      directory:
+        recurse: false
+        # The HDD store and one-time recovery jobs are separate from app upgrades.
+        include: '{credentials.yaml,network-policy.yaml,postgres.yaml,storage.yaml,rabbitmq.yaml,settings.yaml}'
   destination:
     server: https://kubernetes.default.svc
     namespace: watchtower
   syncPolicy:
+    # Inspect any failed migration before retrying the full sync.
     retry:
-      limit: 8
-      backoff:
-        duration: 5s
-        factor: 2
-        maxDuration: 2m
+      limit: 0
     automated:
       enabled: false
       prune: false
