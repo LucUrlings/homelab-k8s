@@ -176,7 +176,7 @@ spec:
   parentRefs:
     - name: envoy
       namespace: networking
-      sectionName: {{ ternary "rabbitmq-https" "https" (eq $slug "rabbitmq") }}
+      sectionName: https
   rules:
     - filters:
         - type: RequestHeaderModifier
