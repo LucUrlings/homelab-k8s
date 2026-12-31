@@ -26,7 +26,7 @@ spec:
           type: RuntimeDefault
       initContainers:
         - name: prepare-web-root
-          image: ghcr.io/lucurlings/aveon:latest@sha256:7a25f14c352f0933dc9e5729743ae3c8dd4ea8198a0b649cfb495cdd2b09d762
+          image: ghcr.io/lucurlings/aveon:latest@sha256:87c577e6cb121943dd6dac2635d158aa130b9d92935e3f559013e9180ea8bb15
           imagePullPolicy: IfNotPresent
           command:
             - /bin/sh
@@ -48,7 +48,7 @@ spec:
               mountPath: /web
       containers:
         - name: aveon
-          image: ghcr.io/lucurlings/aveon:latest@sha256:7a25f14c352f0933dc9e5729743ae3c8dd4ea8198a0b649cfb495cdd2b09d762
+          image: ghcr.io/lucurlings/aveon:latest@sha256:87c577e6cb121943dd6dac2635d158aa130b9d92935e3f559013e9180ea8bb15
           imagePullPolicy: IfNotPresent
           securityContext:
             allowPrivilegeEscalation: false
