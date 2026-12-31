@@ -1,0 +1,10 @@
+# Ryzen only. Toolchains and editor extensions execute from both volumes.
+apiVersion: v1alpha1
+kind: UserVolumeConfig
+name: devstation
+volumeType: directory
+mount:
+  secure: false
+  owner: 0
+  group: 0
+  mode: 0o755

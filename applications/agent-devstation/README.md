@@ -12,11 +12,70 @@ Each has one replica on the Ryzen SSD. The home claim holds 20 GiB at
 The editor is unavailable while the node is down. Keep independent backups
 of credentials, editor state and unpushed work in case the SSD fails.
 
-The `-local` claims start empty and bind when the scheduler places the pod.
-When replacing an empty installation, sync the new claims and Deployment
-together. Keep the previous claims until the editor is ready and each new
-volume has one healthy replica on `aether-01`. The Retain reclaim policy
-keeps the backing volumes after claim deletion.
+## Prepare native storage on the Ryzen
+
+The editor keeps using both `-local` claims during preparation.
+[Native storage](native-storage.yaml) adds two empty, prebound `-native`
+claims and a non-default static StorageClass. Both PVs have node affinity
+to `aether-01` and use Retain. Neither the old claims nor Helm values change.
+
+The [Talos directory patch](../../talos/patches/devstation-aether-01.yaml)
+uses the existing XFS filesystem on the Ryzen NVMe. Apply it only on
+`aether-01` through the helper below. Directory volumes share space with
+the rest of `/var` and are lost if EPHEMERAL is wiped. Keep independent
+backups. The XFS limits cap usage without reserving space.
+
+| Volume | Directory | Project | Hard limit | UID and GID |
+| --- | --- | --- | --- | --- |
+| Home | `/var/mnt/devstation/home` | 510020 | 20 GiB | 1000 and 1000 |
+| Workspaces | `/var/mnt/devstation/workspaces` | 510030 | 30 GiB | 0 and 1000 |
+
+Toolchains need executable files. Talos [directory volumes](https://docs.siderolabs.com/talos/v1.15/configure-your-talos-cluster/storage-and-disk-management/disk-management/user#volumetype-directory)
+default to `noexec`. The patch sets `secure: false` on this one bind mount,
+which also clears `nodev` and `nosuid` there. Both PVs request those two
+restrictions again for the workload.
+
+From the repo root, use the local Aether configs under `~/.talos/aether`.
+The first command runs checks and server dry runs. The second runs the same
+checks, adds the directory with `--mode=no-reboot` and submits one short-lived
+Job in `kube-system`. Only the new directory is mounted. The Job uses
+`SYS_ADMIN` for XFS project quotas and has no service account token.
+
+```sh
+python3 applications/agent-devstation/manual/prepare_native.py
+python3 applications/agent-devstation/manual/prepare_native.py --prepare
+```
+
+If the connection drops, inspect the existing Job before trying again.
+It expires 15 minutes after finishing. A repeat run only verifies fully
+prepared, empty directories. Inspect any partial setup manually.
+
+```sh
+kubectl --context admin@aether -n kube-system get job devstation-prepare-xfs
+kubectl --context admin@aether -n kube-system logs job/devstation-prepare-xfs
+```
+
+To check existing targets, run the following from the repo root. This
+creates a separate verification Job with the directory mounted read-only.
+It never applies a Talos patch. The Job prints XFS limits, charged inodes
+and the capacity reported for each directory. It allows up to ten seconds
+for XFS to release the inode of the deleted inheritance probe. A persistent
+mismatch fails verification. Leave both directories intact for inspection.
+
+```sh
+python3 applications/agent-devstation/manual/prepare_native.py --verify-only
+```
+
+After review and merge, wait for a stable API and Argo CD controller.
+Sync only the five new storage resources. Before scheduling downtime,
+test both PVCs in an isolated pod as UID/GID 1000. Verify the limits,
+`nosuid,nodev`, file creation and execution. Keep the editor on Longhorn
+until that passes and an independent backup is verified.
+
+For a later cutover, stop the editor, wait for all writers to exit and copy
+each volume separately. The workspace mount is nested under home. Verify
+contents and metadata before changing either Helm claim. Keep both original
+volumes for rollback and account for any writes made after switching back.
 
 ## Monitoring
 
