@@ -1,0 +1,109 @@
+# Static XFS directories on the Ryzen. Prepare and verify the host quotas
+# before syncing these resources. Helm selects the active claims separately.
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: local-nvme
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=confirm,Delete=confirm
+    storageclass.kubernetes.io/is-default-class: "false"
+provisioner: kubernetes.io/no-provisioner
+reclaimPolicy: Retain
+volumeBindingMode: WaitForFirstConsumer
+allowVolumeExpansion: false
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: agent-devstation-home-native
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=confirm,Delete=confirm
+spec:
+  capacity:
+    storage: 20Gi
+  volumeMode: Filesystem
+  accessModes:
+    - ReadWriteOnce
+  persistentVolumeReclaimPolicy: Retain
+  mountOptions:
+    - nosuid
+    - nodev
+  storageClassName: local-nvme
+  claimRef:
+    name: agent-devstation-home-native
+    namespace: agent-devstation
+  local:
+    path: /var/mnt/devstation/home
+  nodeAffinity:
+    required:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - key: kubernetes.io/hostname
+              operator: In
+              values:
+                - aether-01
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: agent-devstation-home-native
+  namespace: agent-devstation
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=confirm,Delete=confirm
+spec:
+  storageClassName: local-nvme
+  volumeName: agent-devstation-home-native
+  volumeMode: Filesystem
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 20Gi
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: agent-devstation-workspaces-native
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=confirm,Delete=confirm
+spec:
+  capacity:
+    storage: 30Gi
+  volumeMode: Filesystem
+  accessModes:
+    - ReadWriteOnce
+  persistentVolumeReclaimPolicy: Retain
+  mountOptions:
+    - nosuid
+    - nodev
+  storageClassName: local-nvme
+  claimRef:
+    name: agent-devstation-workspaces-native
+    namespace: agent-devstation
+  local:
+    path: /var/mnt/devstation/workspaces
+  nodeAffinity:
+    required:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - key: kubernetes.io/hostname
+              operator: In
+              values:
+                - aether-01
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: agent-devstation-workspaces-native
+  namespace: agent-devstation
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=confirm,Delete=confirm
+spec:
+  storageClassName: local-nvme
+  volumeName: agent-devstation-workspaces-native
+  volumeMode: Filesystem
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 30Gi
