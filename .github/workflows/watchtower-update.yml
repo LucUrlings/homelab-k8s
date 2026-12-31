@@ -1,0 +1,70 @@
+name: Propose verified Watchtower updates
+
+on:
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Verify the publication and preview the diff without opening a PR
+        type: boolean
+        default: true
+
+concurrency:
+  group: watchtower-publication
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  propose:
+    if: >-
+      github.repository == 'LucUrlings/homelab-k8s' &&
+      github.ref == 'refs/heads/main' &&
+      vars.WATCHTOWER_REQUIRED_COMMIT != ''
+    permissions:
+      contents: write
+      pull-requests: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Test Watchtower publication checks
+        run: python3 -B -m unittest discover -s infrastructure/updates -p 'test_watchtower*.py' -v
+      - name: Verify the private main publications
+        id: pins
+        env:
+          GH_TOKEN: ${{ secrets.WATCHTOWER_RELEASE_TOKEN }}
+          WATCHTOWER_REQUIRED_COMMIT: ${{ vars.WATCHTOWER_REQUIRED_COMMIT }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+        run: |
+          if [[ -z "$GH_TOKEN" ]]; then
+            echo "::error::Set the read-only WATCHTOWER_RELEASE_TOKEN secret."
+            exit 1
+          fi
+          if [[ "$DRY_RUN" == false ]]; then
+            python3 -B infrastructure/updates/watchtower.py --write --output "$GITHUB_OUTPUT"
+          else
+            python3 -B infrastructure/updates/watchtower.py
+          fi
+      - name: Open or refresh one review PR
+        if: steps.pins.outputs.changed == 'true'
+        uses: peter-evans/create-pull-request@e5b5aa8e18f676760a46ca8f5678522165749f77 # v8
+        with:
+          base: main
+          branch: automation/watchtower-publication
+          add-paths: clusters/aether/watchtower.yaml
+          commit-message: "chore(watchtower): pin ${{ steps.pins.outputs.version }}"
+          title: "chore(watchtower): update to ${{ steps.pins.outputs.version }}"
+          body: |
+            Review [upstream changes](https://github.com/Sublevate/Watchtower/compare/${{ steps.pins.outputs.previous }}...${{ steps.pins.outputs.commit }}) and database migrations before merging.
+
+            - [Chart publication](https://github.com/Sublevate/Watchtower/actions/runs/${{ steps.pins.outputs.run }}) at `${{ steps.pins.outputs.commit }}`
+            - OCI chart `${{ steps.pins.outputs.chart }}`
+            - Embedded application image `${{ steps.pins.outputs.image }}`
+            - [eBay compliance publication](https://github.com/Sublevate/Watchtower/actions/runs/${{ steps.pins.outputs.compliance_run }}) at `${{ steps.pins.outputs.compliance_commit }}`
+            - Compliance image `${{ steps.pins.outputs.compliance }}`
+
+            Both publishers passed the required build, scan and smoke checks. Verify backups and control-plane health before the manual Argo CD sync. Keep queue changes separate.
