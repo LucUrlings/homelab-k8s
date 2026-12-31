@@ -6,24 +6,20 @@ commit and the image digest from the same successful upstream build. Sync
 manually to control when the single workspace restarts. Devstation runs only
 on the Ryzen node (`aether-01`). No Kubernetes token is mounted.
 
-Both claims use [longhorn-local](../../clusters/aether/longhorn-local.yaml).
-Each has one replica on the Ryzen SSD. The home claim holds 20 GiB at
-`/home/dev` and the workspace claim holds 30 GiB at `/home/dev/workspaces`.
-The editor is unavailable while the node is down. Keep independent backups
-of credentials, editor state and unpushed work in case the SSD fails.
+## Native storage on the Ryzen
 
-## Prepare native storage on the Ryzen
-
-The editor keeps using both `-local` claims during preparation.
-[Native storage](native-storage.yaml) adds two empty, prebound `-native`
-claims and a non-default static StorageClass. Both PVs have node affinity
-to `aether-01` and use Retain. Neither the old claims nor Helm values change.
+The chart mounts `agent-devstation-home-native` at `/home/dev` and
+`agent-devstation-workspaces-native` at `/home/dev/workspaces`. These
+[prebound local volumes](native-storage.yaml) use the non-default
+`local-nvme` class, node affinity to `aether-01` and the Retain policy.
+Both volumes depend on one SSD. The editor is unavailable when the node
+is down. Keep independent backups of credentials, editor state and
+unpushed work.
 
 The [Talos directory patch](../../talos/patches/devstation-aether-01.yaml)
 uses the existing XFS filesystem on the Ryzen NVMe. Apply it only on
-`aether-01` through the helper below. Directory volumes share space with
-the rest of `/var` and are lost if EPHEMERAL is wiped. Keep independent
-backups. The XFS limits cap usage without reserving space.
+`aether-01`. Directory volumes share space with the rest of `/var` and are
+lost if EPHEMERAL is wiped. The XFS limits cap usage without reserving space.
 
 | Volume | Directory | Project | Hard limit | UID and GID |
 | --- | --- | --- | --- | --- |
@@ -32,8 +28,30 @@ backups. The XFS limits cap usage without reserving space.
 
 Toolchains need executable files. Talos [directory volumes](https://docs.siderolabs.com/talos/v1.15/configure-your-talos-cluster/storage-and-disk-management/disk-management/user#volumetype-directory)
 default to `noexec`. The patch sets `secure: false` on this one bind mount,
-which also clears `nodev` and `nosuid` there. Both PVs request those two
-restrictions again for the workload.
+which also clears `nodev` and `nosuid` there. Keep `nosuid,nodev` on both PVs.
+
+### Verify host and container mounts separately
+
+On this cluster, the kubelet's XFS mounts on the host show
+`rw,nosuid,nodev`. Inside the container, both the original Longhorn mounts
+and the native mounts showed `rw,relatime`. The API stripped
+`bindMountOptions` during a server dry run. The host flags apply only to
+the host mounts. Device access and set-ID execution inside the editor
+need separate checks.
+
+Check the rendered Deployment and the running editor pod. Require
+`allowPrivilegeEscalation: false`, the `RuntimeDefault` seccomp profile
+and a drop of `ALL` capabilities with only `CHOWN`, `DAC_OVERRIDE`,
+`FOWNER`, `KILL`, `SETGID` and `SETUID` added back. Reject `MKNOD` and
+`SYS_ADMIN`. Verify `NoNewPrivs` is 1 in the running editor container.
+Recheck these settings and both mount views after chart or runtime changes.
+
+### Preparation for an existing Longhorn deployment
+
+The helper below is for the original migration only. It requires a running
+editor on the two original Longhorn claims and no native PVs or PVCs yet.
+Finish preparation before syncing the native manifests. Do not rerun
+these commands on populated storage or after the switch.
 
 From the repo root, use the local Aether configs under `~/.talos/aether`.
 The first command runs checks and server dry runs. The second runs the same
@@ -66,16 +84,35 @@ mismatch fails verification. Leave both directories intact for inspection.
 python3 applications/agent-devstation/manual/prepare_native.py --verify-only
 ```
 
-After review and merge, wait for a stable API and Argo CD controller.
-Sync only the five new storage resources. Before scheduling downtime,
-test both PVCs in an isolated pod as UID/GID 1000. Verify the limits,
-`nosuid,nodev`, file creation and execution. Keep the editor on Longhorn
-until that passes and an independent backup is verified.
+### Cutover and rollback
 
-For a later cutover, stop the editor, wait for all writers to exit and copy
-each volume separately. The workspace mount is nested under home. Verify
-contents and metadata before changing either Helm claim. Keep both original
-volumes for rollback and account for any writes made after switching back.
+1. With the editor on Longhorn and the API and Argo CD stable, sync only
+   the five resources in `native-storage.yaml`. Mount the empty PVCs in an
+   isolated pod as UID/GID 1000 with no capabilities. While mounted,
+   verify `rw,nosuid,nodev` on both kubelet mounts on the host. In the
+   pod, check both XFS paths, quotas, project inheritance, writing and
+   direct execution. Remove only the test files.
+2. Stop the editor and wait for every writer to exit. Make an encrypted
+   backup off the node and verify the checksum of the decrypted stream.
+   Mount the original claims read-only. Copy home and workspaces as two
+   separate trees because workspaces is nested under home in the editor.
+   Reject device nodes, FIFOs, file capabilities (`security.capability`)
+   and other unsupported special files. Skip transient Unix sockets.
+   Verify file hashes, links, ownership, permissions and extended
+   attributes. Leave the editor stopped if any check fails.
+3. Merge only after verification. Wait for Argo CD to render both native
+   claims. Check the Deployment settings above and review the diff for
+   unrelated changes. Verify both copies again while writers are stopped.
+   Manually sync only the Devstation Deployment without pruning.
+4. Confirm both XFS paths in the running editor, inspect the host mounts
+   and check the container settings above. Test the editor before
+   resuming work.
+
+The [original Longhorn claims](storage.yaml) remain declared for rollback.
+They hold the data as of the offline copy. If the editor has written to
+native storage, stop it and back up and reconcile those writes first.
+Revert both Helm claim names together, review the Deployment diff and
+manually sync only that Deployment. Keep both pairs of claims intact.
 
 ## Monitoring
 
@@ -102,6 +139,14 @@ users with exec or port-forward permissions can bypass browser login.
 
 ## First deployment
 
+On a fresh node, provision and verify the Talos directory, both XFS
+projects and their hard limits before starting the editor. The migration
+helper requires a running Longhorn deployment. A fresh install needs
+separate host preparation. Argo CD cannot create the directories or set
+quotas. Sync the five native resources separately and test the empty mounts
+as above. A full app sync also creates the two legacy claims, which hold
+no previous data on a fresh install.
+
 1. Before merging, create the dedicated namespace, enforce the baseline
    pod security standard and apply [network-policy.yaml](network-policy.yaml).
    Render the pinned chart with the application's Helm values and apply only
@@ -115,13 +160,13 @@ users with exec or port-forward permissions can bypass browser login.
    Check that signed-out access redirects to Authentik and a regular account
    is denied. Add only the owner to the group. The owner may get a 503 until
    the first sync because the Service has no ready endpoints.
-4. Sync `agent-devstation` in Argo CD. Wait for both claims to bind, the pod
+4. After native storage passes verification, sync the app. Wait for the pod
    to become ready and the route references to resolve. Recheck access in
    fresh browser sessions. As the owner, open a terminal and reload the page
    to verify WebSockets and single sign-on. Check the Prometheus target.
 
 If access checks fail, keep the deployment stopped. To take a running
-workspace offline, scale its deployment to zero and keep both claims.
+workspace offline, scale its deployment to zero and retain all claims.
 
 ## Update proposals
 

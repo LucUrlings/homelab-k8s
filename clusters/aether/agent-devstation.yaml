@@ -22,9 +22,9 @@ spec:
             enabled: false
           storage:
             home:
-              existingClaim: agent-devstation-home-local
+              existingClaim: agent-devstation-home-native
             workspaces:
-              existingClaim: agent-devstation-workspaces-local
+              existingClaim: agent-devstation-workspaces-native
           codex:
             cleanupTimezone: Europe/Amsterdam
           monitoring:
