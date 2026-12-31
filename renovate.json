@@ -68,6 +68,16 @@
       "enabled": false
     },
     {
+      "description": "Leave both Watchtower release pins to the publication workflow",
+      "matchFileNames": ["clusters/aether/watchtower.yaml"],
+      "matchDepNames": [
+        "oci://ghcr.io/sublevate/charts/watchtower",
+        "ghcr.io/sublevate/charts/watchtower",
+        "ghcr.io/sublevate/watchtower-ebay-compliance"
+      ],
+      "enabled": false
+    },
+    {
       "description": "Keep Watchtower PostgreSQL and restore tools on PostgreSQL 18",
       "matchFileNames": ["applications/watchtower/**"],
       "matchPackageNames": ["ghcr.io/cloudnative-pg/postgresql"],

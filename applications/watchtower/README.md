@@ -4,11 +4,11 @@
 
 | Owner | Resources |
 | --- | --- |
-| [Watchtower chart 0.0.0-main.242.1](https://github.com/Sublevate/Watchtower/commit/b35e8e5ab8fc32a303c4a156f0771e4449735475) | Web, migration hook, scheduler, four worker roles and both eBay compliance workloads on the Ryzen. One FlareSolverr pod can run on any eligible node |
+| [Pinned Watchtower chart](../../clusters/aether/watchtower.yaml) | Web, migration hook, scheduler, four worker roles and both eBay compliance workloads on the Ryzen. One FlareSolverr pod can run on any eligible node |
 | Aether | One 170 GiB local CloudNativePG instance on the Ryzen, the restored RabbitMQ 4.2.9 broker and its replicated 2 GiB claim, AIStor on the i3, external secrets, settings and network policies |
 | Dashboard access | Watchtower route, eBay notification route and separate Authentik proxies for the two consoles |
 
-The chart digest selects the package built by [the upstream publication](https://github.com/Sublevate/Watchtower/actions/runs/52784254564). The web app, scheduler, migrator and scraping workers inherit its embedded application image digest. For an update, verify the chart and image came from the same successful run, compare migrations, and change the chart digest and release reference together.
+The web app, scheduler, migrator and scraping workers inherit the application image digest embedded in the OCI chart. The [release updater](../../infrastructure/updates/watchtower.md) proposes the chart and eBay compliance pins together. Review database migrations before merging. Argo CD sync stays manual.
 
 Keep the Docker stack stopped and preserve independent copies of both archives. Run one core publisher, one scheduler and one each of the Chrono24, eBay and image workers. The scheduler can queue overdue saved searches on its first pass and also runs lead, price and Adverts dispatch. The Adverts worker and Decider stay off. Leave the Adverts backlog and dead letters alone.
 
@@ -37,7 +37,7 @@ The [repository credential](../../clusters/aether/watchtower-repository.yaml) su
 
 ## eBay account deletion
 
-The [compliance image](https://github.com/Sublevate/Watchtower/actions/runs/52784254373) is pinned separately at the same source commit. The dashboard-access chart owns the exact GET and POST route for `https://watch.lucurlings.nl/api/v1/marketplace/ebay/account-deletion`. It targets only the compliance API. The API answers challenges and verifies notification signatures before publishing to RabbitMQ. Of the two compliance workloads, only the worker can reach the database. Keep other Watchtower requests behind Authentik.
+The [compliance image](../../clusters/aether/watchtower.yaml) has its own publication workflow. Its commit can precede the chart when no compliance inputs changed. The dashboard-access chart owns the exact GET and POST route for `https://watch.lucurlings.nl/api/v1/marketplace/ebay/account-deletion`. It targets only the compliance API. The API answers challenges and verifies notification signatures before publishing to RabbitMQ. Of the two compliance workloads, only the worker can reach the database. Keep other Watchtower requests behind Authentik.
 
 ## Start scheduled collection
 
