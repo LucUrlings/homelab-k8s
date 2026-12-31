@@ -21,6 +21,7 @@ spec:
       - host all watchtower all reject
     parameters:
       pg_stat_statements.track: all
+      wal_compression: pglz
   storage:
     storageClass: longhorn-local
     size: 170Gi
