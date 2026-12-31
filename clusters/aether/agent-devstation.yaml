@@ -7,14 +7,14 @@ spec:
   project: default
   sources:
     - repoURL: https://github.com/Sublevate/agent-devstation.git
-      targetRevision: "6098b75a8afe0760f5f89cc93c23d7ffc8880c61"
+      targetRevision: "8b87dadd5f2388c415f12246c9bc587729021f0c"
       path: charts/agent-devstation
       helm:
         releaseName: agent-devstation
         valuesObject:
           image:
             repository: ghcr.io/sublevate/agent-devstation
-            digest: "sha256:4ede11c38a58b34c93058337b055a44e7d8870552096fdb229c573503c182542"
+            digest: "sha256:5abb2ad241320be3f018460ff22a31046c50323f3dd0c0010633512e1f34ebe8"
           editor:
             enabled: true
             authMode: proxy
