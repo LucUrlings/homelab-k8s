@@ -24,7 +24,8 @@ The first node has roughly 332 GiB of nominal Longhorn scheduling capacity. Thes
 
 Use Longhorn for NVMe volumes and keep the media disk separate.
 
-- **`longhorn-local`** is the default, with one strict-local replica for each CloudNativePG instance. Let PostgreSQL handle database replication. Keep Watchtower separate and give Bugsink, Umami and Aveon individual databases and roles in a shared cluster.
+- **`longhorn-local`** is the default for the shared CloudNativePG cluster. Let PostgreSQL handle database replication. Give Bugsink, Umami and Aveon individual databases and roles in the shared cluster.
+- **`local-nvme`** provides the dedicated [Watchtower database](../applications/watchtower/postgres-native.md) on the Ryzen. The nightly dump goes to the i3 HDD.
 - **`longhorn`** is for application state such as Jellyfin configuration and Minecraft worlds. Start with one replica and increase selected volumes to two on separate nodes once capacity allows.
 - **Media** now uses the 22 TB XFS disk on `aether-02` at `/var/mnt/storage`. The old ext4 media library was discarded. Mount `library/media` read-only for Jellyfin, `library/usenet` for SABnzbd and `library` for each importer, all directly on the NUC. Prowlarr can run on either node. Losing the NUC interrupts access for every client. Follow the [media restore guide](media.md) before merging or syncing the four media apps.
 

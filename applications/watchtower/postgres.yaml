@@ -7,7 +7,8 @@ metadata:
     argocd.argoproj.io/sync-options: Prune=confirm,Delete=confirm
 spec:
   imageName: ghcr.io/cloudnative-pg/postgresql:18.7-system-trixie@sha256:0da7b865df2a9fdc1f62db9c919c9ba3598aa817e76f45d4eff7b5f457e6bb61
-  instances: 2
+  # Before scaling in, verify that instance 2 on native storage is the current primary.
+  instances: 1
   enableSuperuserAccess: false
   bootstrap:
     initdb:
