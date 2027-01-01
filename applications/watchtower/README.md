@@ -8,7 +8,7 @@
 | Aether | One 170 GiB local CloudNativePG instance on the Ryzen, the restored RabbitMQ 4.2.9 broker and its replicated 2 GiB claim, AIStor on the i3, external secrets, settings and network policies |
 | Dashboard access | Watchtower route, eBay notification route and separate Authentik proxies for the two consoles |
 
-The web app, scheduler, migrator and scraping workers inherit the application image digest embedded in the OCI chart. The [release updater](../../infrastructure/updates/watchtower.md) proposes the chart and eBay compliance pins together. Review database migrations before merging. Argo CD sync stays manual.
+The [release updater](../../infrastructure/updates/watchtower.md) proposes one chart digest. The chart pins the application and eBay compliance images from the same commit. Leave `images.application.ref` and `images.compliance.ref` unset so both compliance roles and the application use the verified publication. Review database migrations before merging. Argo CD sync stays manual.
 
 Keep the Docker stack stopped and preserve independent copies of both archives. Run one core publisher, one scheduler and one each of the Chrono24, eBay and image workers. The scheduler can queue overdue saved searches on its first pass and also runs lead, price and Adverts dispatch. The Adverts worker and Decider stay off. Leave the Adverts backlog and dead letters alone.
 

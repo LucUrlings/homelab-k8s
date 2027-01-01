@@ -6,9 +6,9 @@ metadata:
 spec:
   project: default
   sources:
-    # 0.0.0-main.247.1 from Sublevate/Watchtower 54058245cea3bec0c5de7bcb3f6b2c1119e1c4d1. Web, scheduler and scraping workers inherit the packaged image digest.
+    # 0.0.0-main.248.1 from Sublevate/Watchtower 904922b84cbf04951b0ee7f897ad1fbec90bf1b0. The chart pins both the application and eBay compliance images.
     - repoURL: oci://ghcr.io/sublevate/charts/watchtower
-      targetRevision: "sha256:f3f497497c54102bc310e8774e2f71169ae4ce253f9e04517e62a19d0826d34e"
+      targetRevision: "sha256:675dc963fbc10c59cbff4892ed62fc961091e794956b0457a52d6c3a1c53525e"
       path: .
       helm:
         releaseName: watchtower
@@ -17,10 +17,6 @@ spec:
             enabled: false
           imagePullSecrets:
             - name: ghcr-pull
-          images:
-            # Promoted from Sublevate/Watchtower 54058245cea3bec0c5de7bcb3f6b2c1119e1c4d1, run 52901335253.
-            compliance:
-              ref: ghcr.io/sublevate/watchtower-ebay-compliance@sha256:ee0792f40aa5b63925db59089c026fdfe12b2820d9fdbc0084ed1328e853ba7c
           ebay:
             enabled: true
             environment: Production
