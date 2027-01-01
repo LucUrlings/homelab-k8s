@@ -12,3 +12,33 @@ spec:
   resources:
     requests:
       storage: 2Gi
+---
+# Empty space for one future CNPG standby. CNPG owns its PVC.
+# Prepare the XFS directory first. Do not select this volume for instance 1.
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: watchtower-postgres-native-2
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=confirm,Delete=confirm
+spec:
+  capacity:
+    storage: 170Gi
+  volumeMode: Filesystem
+  accessModes:
+    - ReadWriteOnce
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: local-nvme
+  mountOptions: [nosuid, nodev, noexec]
+  claimRef:
+    name: watchtower-postgres-2
+    namespace: watchtower
+  local:
+    path: /var/mnt/watchtower-pg/data
+  nodeAffinity:
+    required:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - key: kubernetes.io/hostname
+              operator: In
+              values: [aether-01]

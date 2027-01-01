@@ -12,6 +12,8 @@ The [release updater](../../infrastructure/updates/watchtower.md) proposes one c
 
 Keep the Docker stack stopped and preserve independent copies of both archives. Run one core publisher, one scheduler and one each of the Chrono24, eBay and image workers. The scheduler can queue overdue saved searches on its first pass and also runs lead, price and Adverts dispatch. The Adverts worker and Decider stay off. Leave the Adverts backlog and dead letters alone.
 
+The [native PostgreSQL staging procedure](postgres-native.md) prepares a separate empty volume for a later migration. Keep the Longhorn primary in service during preparation.
+
 ## Aether vault
 
 The [repository credential](../../clusters/aether/watchtower-repository.yaml) supplies Argo CD with read access to the exact OCI chart repository. The application pods use the existing image pull Secret in `watchtower`. Both credentials use the same `ghcr-pull` vault item. Its account needs read access to the chart, Watchtower image and eBay compliance image. Limit access to ExternalSecrets in these namespaces.
