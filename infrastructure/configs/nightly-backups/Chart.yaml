@@ -1,0 +1,5 @@
+apiVersion: v2
+name: nightly-backups
+description: Independent Watchtower database and Devstation backups to the i3
+type: application
+version: 0.1.0

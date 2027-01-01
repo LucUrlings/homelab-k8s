@@ -1,0 +1,137 @@
+{{- if not (has (int .Values.keepLast) (list 1 2 7)) }}{{ fail "keepLast must be 1, 2 or 7" }}{{ end }}
+{{- range $app := list "watchtower-postgres" "agent-devstation" }}
+{{- $pg := eq $app "watchtower-postgres" }}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ $app }}-backup
+  namespace: {{ ternary "watchtower" "agent-devstation" $pg }}
+spec:
+  schedule: {{ $.Values.schedule | quote }}
+  timeZone: {{ $.Values.timeZone | quote }}
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 18000
+      podReplacementPolicy: Failed
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: {{ $app }}-backup
+            app.kubernetes.io/part-of: nightly-backups
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          terminationGracePeriodSeconds: 90
+          nodeSelector:
+            kubernetes.io/hostname: {{ ternary "aether-02" "aether-01" $pg }}
+          securityContext:
+            runAsNonRoot: {{ $pg }}
+            runAsUser: {{ ternary 26 0 $pg }}
+            runAsGroup: {{ ternary 26 0 $pg }}
+            {{- if $pg }}
+            fsGroup: 26
+            {{- end }}
+            seccompProfile:
+              type: RuntimeDefault
+          {{- if $pg }}
+          initContainers:
+            - name: restic-client
+              image: {{ $.Values.restic.image }}
+              command: [/bin/sh, -ec]
+              args:
+                - 'cp "$(command -v restic)" /tools/restic && chmod 0555 /tools/restic'
+              securityContext:
+                readOnlyRootFilesystem: true
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop: [ALL]
+              resources:
+                requests: {cpu: 10m, memory: 32Mi}
+                limits: {cpu: 250m, memory: 128Mi}
+              volumeMounts:
+                - name: tools
+                  mountPath: /tools
+          {{- end }}
+          containers:
+            - name: backup
+              image: {{ ternary $.Values.postgres.image $.Values.restic.image $pg }}
+              command: [{{ ternary "/bin/bash" "/bin/sh" $pg }}, -c]
+              args:
+                - |
+{{ $.Files.Get "backup.sh" | indent 18 }}
+              securityContext:
+                readOnlyRootFilesystem: true
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop: [ALL]
+                  {{- if not $pg }}
+                  # Mixed UID ownership. Both source mounts are read-only.
+                  add: [DAC_OVERRIDE]
+                  {{- end }}
+              resources:
+                requests: {cpu: 100m, memory: 256Mi, ephemeral-storage: 256Mi}
+                limits: {cpu: "1", memory: 1Gi, ephemeral-storage: 2304Mi}
+              envFrom:
+                - secretRef:
+                    name: {{ $app }}-backup
+              env:
+                - {name: BACKUP_SOURCE, value: {{ $app }}}
+                - {name: KEEP_LAST, value: {{ $.Values.keepLast | quote }}}
+                - {name: RESTIC_REPOSITORY, value: "s3:http://watchtower-minio.watchtower.svc.cluster.local:9000/aether-{{ $app }}"}
+                - {name: RESTIC_CACHE_DIR, value: /tmp/cache}
+                - {name: AWS_DEFAULT_REGION, value: us-east-1}
+                - {name: AWS_EC2_METADATA_DISABLED, value: "true"}
+                - {name: GOMAXPROCS, value: "1"}
+                - {name: GOMEMLIMIT, value: 640MiB}
+                - {name: TMPDIR, value: /tmp}
+                - {name: HOME, value: /tmp}
+                {{- if $pg }}
+                - {name: PGHOST, value: watchtower-postgres-rw}
+                - {name: PGUSER, value: watchtower}
+                - {name: PGDATABASE, value: watchtower}
+                - {name: PGSSLMODE, value: require}
+                - {name: PGCONNECT_TIMEOUT, value: "15"}
+                - name: PGPASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: watchtower-postgres
+                      key: password
+                {{- end }}
+              volumeMounts:
+                - name: scratch
+                  mountPath: /tmp
+                {{- if $pg }}
+                - name: tools
+                  mountPath: /tools
+                  readOnly: true
+                {{- else }}
+                {{- range $volume := list "home" "workspaces" }}
+                - name: {{ $volume }}
+                  mountPath: /source/{{ $volume }}
+                  readOnly: true
+                {{- end }}
+                {{- end }}
+          volumes:
+            - name: scratch
+              emptyDir:
+                sizeLimit: 2Gi
+            {{- if $pg }}
+            - name: tools
+              emptyDir:
+                sizeLimit: 128Mi
+            {{- else }}
+            {{- range $volume := list "home" "workspaces" }}
+            - name: {{ $volume }}
+              persistentVolumeClaim:
+                claimName: agent-devstation-{{ $volume }}-native
+                readOnly: true
+            {{- end }}
+            {{- end }}
+{{- end }}
