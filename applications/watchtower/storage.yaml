@@ -13,8 +13,8 @@ spec:
     requests:
       storage: 2Gi
 ---
-# Empty space for one future CNPG standby. CNPG owns its PVC.
-# Prepare the XFS directory first. Do not select this volume for instance 1.
+# Native PGDATA for instance 2 on aether-01. CNPG owns the claim.
+# Preserve this binding across the scale-in and subsequent application syncs.
 apiVersion: v1
 kind: PersistentVolume
 metadata:

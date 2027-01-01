@@ -1,10 +1,72 @@
-# Moving PostgreSQL to native Ryzen storage
+# Watchtower PostgreSQL on native Ryzen storage
 
-The [Cluster](postgres.yaml) requests a second instance on a static native
-volume. The existing Longhorn claim stays in place. The change takes effect
-when Watchtower is synced. Keep automatic sync disabled.
+The [Cluster](postgres.yaml) requests one PostgreSQL instance. The intended
+primary is `watchtower-postgres-2` on `aether-01`. Its [retained local PV](storage.yaml)
+uses `/var/mnt/watchtower-pg/data` on the Ryzen NVMe. The 170 GiB XFS quota
+limits database usage. Other consumers of `/var` can still exhaust free space.
 
-## Standby rollout
+## Check the live source and backup
+
+The application and the 04:00 Europe/Amsterdam [nightly dump](../../infrastructure/backups/README.md)
+connect through `watchtower-postgres-rw`. Check the live primary, the ready
+endpoint, the backing claim and the Job settings together. A failover can
+change the source without changing the schedule. The i3 runs the client
+and stores the dump in MinIO on its 22 TB HDD.
+
+```bash
+(
+  set -euo pipefail
+  watch_pg() { kubectl --context admin@aether -n watchtower "$@"; }
+  watch_pg get clusters.postgresql.cnpg.io watchtower-postgres
+  watch_pg get endpointslices.discovery.k8s.io -l kubernetes.io/service-name=watchtower-postgres-rw -o json |
+    jq -r '.items[].endpoints[] | select(.conditions.ready == true) | .targetRef.name'
+  watch_pg get pvc watchtower-postgres-2
+  watch_pg get cronjob watchtower-postgres-backup -o json |
+    jq '.spec | {schedule, timeZone, client: (.jobTemplate.spec.template.spec |
+      {nodeSelector, env: [.containers[].env[] | select(.name == "PGHOST" or .name == "RESTIC_REPOSITORY") | {name, value}]})}'
+)
+```
+
+The next successful scheduled run retains one verified dump by default.
+Readback checks that the archive decodes. Test recovery in an isolated
+database before relying on a restore procedure.
+
+## Retire the temporary Longhorn standby
+
+1. Keep the five marketplace and image queues paused. Leave Watchtower on
+   manual sync. Check two ready instances, the current and target primary,
+   the primary lease and the only ready read/write endpoint. All must point
+   to instance 2. Check both pods' role labels and serials. Verify the native claim and its PV, healthy replication to
+   instance 1, application access, recent post-switch dump readback on the
+   i3, and no active backups, restores or migrations. Check that the old
+   Longhorn PV still uses `Retain`.
+2. Stop if instance 1 has taken over. The desired count alone cannot select
+   the survivor. Review an admission dry run and the Argo CD comparison.
+   The only intended change is `spec.instances` from two to one.
+   Selectively sync only `postgresql.cnpg.io:Cluster:watchtower-postgres`
+   with pruning disabled. Avoid other syncs until validation finishes.
+3. [CloudNativePG removes the standby PVC](https://github.com/cloudnative-pg/cloudnative-pg/blob/v1.31.0/internal/controller/cluster_scale.go) during scale-in. Confirm a
+   single ready instance 2, the same native binding, a healthy write
+   endpoint, working application connections and the nightly backup route.
+   Inspect the old claim, PV and Longhorn volume separately. Leave retained
+   data untouched. Once detached it no longer follows writes.
+4. Resume work gradually after verification. Watch disk stalls, operator
+   health and available space during catch-up. Check the next scheduled
+   backup separately from any manual Job.
+
+The two instances share a single disk. A failure of that disk can lose
+both. After scale-in there is no streaming standby. Reverting the instance
+count alone cannot recover the old replica. The only static native PV is
+reserved for instance 2. For a fresh install or future replica, first
+provision storage matching the expected claim name and node.
+
+## Historical migration steps
+
+The following steps document the original transition. Use the manifests
+from #164 for empty directory preparation and #167 for the standby. Never
+repeat them on a volume containing data.
+
+### Standby rollout in #167
 
 Use the two selective syncs below while scraping and image processing remain
 paused. A full application sync also runs the migrator. Check that the only
@@ -26,7 +88,7 @@ pending differences are the two resources below and that no prunes are pending.
    Keep the Longhorn primary and both claims. Plan the switchover separately.
    CloudNativePG can still fail over if a primary becomes unhealthy.
 
-## Initial setup from #164 only, before reserving the volume
+### Initial setup from #164 only, before reserving the volume
 
 Skip this section when the PV already exists. The original preparation
 scripts expect the one-instance manifests from #164.
@@ -74,7 +136,7 @@ mounted read-only. It requires the existing Talos mount and does not apply the
 patch. Both commands stop on unexpected contents or a partially applied quota.
 After staging the PV, inspect it directly instead of rerunning the setup.
 
-## Migration boundaries
+### Migration boundaries
 
 1. Confirm the empty destination and merge only the preparation changes.
    Selectively sync just `:PersistentVolume:watchtower-postgres-native-2`.

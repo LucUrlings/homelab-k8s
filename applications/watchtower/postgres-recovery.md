@@ -1,4 +1,6 @@
-# Watchtower database recovery
+# Historical December restore from USB
+
+> These commands refer to the original Longhorn instance and a specific December archive. Do not run them against the native installation. Use the [current storage runbook](postgres-native.md) and [nightly backup restore instructions](../../infrastructure/backups/README.md#restore-into-an-isolated-location).
 
 Run from `applications/watchtower` once the dedicated `watchtower-postgres` cluster is ready. Keep the web app, scheduler, workers and migrator stopped. The December 21 backup uses PostgreSQL 18.4 custom format 1.16-0. The destination uses PostgreSQL 18.7. Read the trusted archive and its original `SHA256SUMS` directly from the USB disk. The Mac needs no second copy. The compressed archive is about 22.5 GiB. The source was at least 100 GiB on disk. The 170 GiB data volume leaves room beyond the last known lower bound, but the expanded size is uncertain. Reserve room for indexes, WAL and expansion in addition to the 30 GiB staging claim. Monitor free space throughout the restore.
 
