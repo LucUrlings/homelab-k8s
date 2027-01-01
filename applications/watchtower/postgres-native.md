@@ -1,0 +1,96 @@
+# Preparing native PostgreSQL storage on the Ryzen
+
+This stage reserves one static [PV](storage.yaml) for a future second PostgreSQL
+instance. The [live cluster declaration](postgres.yaml) continues to request
+one instance on Longhorn. Keep the existing database, application secrets,
+RabbitMQ, service names, backup job, and manual Argo CD policy unchanged.
+
+## Before syncing the PV
+
+Use the Aether admin context on a Mac with Python 3, kubectl, yq v4 and
+talosctl. Keep the repository paths together. Review the [Talos directory
+volume](../../talos/patches/watchtower-pg-aether-01.yaml) and the two manual
+Python files. Run the preflight from the repository root.
+
+```sh
+/opt/homebrew/bin/python3 -B applications/watchtower/manual/prepare_pg_native.py
+```
+
+This checks the API, primary, source claim UID binding and retention, node,
+operator, backup status, storage and WAL sender capacity. It submits only
+dry runs for Talos, the preparation Job, the PV, and the proposed two-instance
+configuration. Admission cannot verify actual scheduling or successful replication.
+A preflight pass covers staging only.
+
+After reviewing the results, prepare the empty destination once.
+
+```sh
+/opt/homebrew/bin/python3 -B applications/watchtower/manual/prepare_pg_native.py --prepare
+```
+
+The patch adds a secure directory volume on aether-01 without rebooting.
+A temporary kube-system Job uses the pinned Python image without a service
+account token. It mounts only `/var/mnt/watchtower-pg` and uses SYS_ADMIN
+for project quotas, DAC_OVERRIDE to inspect the private directory, and
+CHOWN and FOWNER to set ownership. It creates only the empty `data` child
+with project 510170, inheritance, 170 GiB hard limit, owner 26:26 and mode
+0700. Kubelet or the operator can adjust the volume root permissions at
+first use. No PGDATA files are created during preparation.
+
+If interrupted, check the existing Job before any retry.
+
+```sh
+kubectl --context admin@aether -n kube-system get job watchtower-prepare-pg-xfs
+kubectl --context admin@aether -n kube-system logs job/watchtower-prepare-pg-xfs
+```
+
+The Job expires 15 minutes after completion. For an already prepared, empty
+destination, `--verify-only` creates a verification Job with the destination
+mounted read-only. It requires the existing Talos mount and does not apply the
+patch. Both commands stop on unexpected contents or a partially applied quota.
+After staging the PV, inspect it directly instead of rerunning the setup.
+
+## Migration boundaries
+
+1. Confirm the empty destination and merge only the preparation changes.
+   Selectively sync just `:PersistentVolume:watchtower-postgres-native-2`.
+   Confirm class `local-nvme`, node `aether-01`, the local path, Retain and
+   the reservation for `watchtower/watchtower-postgres-2`. Leave PVC creation
+   to CloudNativePG. Do not trigger a full Watchtower sync.
+2. Before copying, check primary and PV identities again, ensure the next
+   instance is still number 2, review actual scheduler capacity and current
+   memory and I/O pressure, and verify a fresh independent i3 backup. Review
+   its readback log and restore test status. Avoid overlapping the 04:00
+   Europe/Amsterdam backups or migrations. A completed backup Job alone
+   cannot prove a successful database restore.
+3. Review a separate Cluster-only change for two instances, local-nvme,
+   unchanged 170Gi, and resizeInUseVolumes false. Leave the existing PVC
+   alone. The operator should create its own new PVC and stream the base
+   backup and WAL to the standby inside Aether. Check that the existing
+   primary remains on Longhorn and the new instance binds the intended PV.
+   Follow replication state, WAL retained by slots, free space on both
+   volumes and on /var, and node health. Stop progression if the join stalls.
+4. Schedule a controlled switchover separately. Quiesce database writers,
+   verify recovery has replayed the primary's final flush LSN, ensure the
+   replica is ready, then use CloudNativePG promotion. Check the new primary,
+   `watchtower-postgres-rw` endpoint, data, application health and the old
+   primary's rejoin as standby before resuming normal work. Allow for client
+   reconnection. While both instances are healthy, switching back requires
+   catching the old one up and promoting it through the operator.
+5. Keep two instances through validation. Scale-in can remove the old PVC.
+   A retained PV is no substitute for an up-to-date standby. Review backup,
+   data integrity and rollback before any separate scale-down or cleanup.
+   One static PV supports only this exact local instance. Prepare another
+   PV and sufficient space before any future replacement or scale-out.
+
+The local volume and Longhorn source share the same physical NVMe and XFS
+filesystem. Both depend on Talos EPHEMERAL. A disk loss or reset can destroy
+both. Project quotas cap usage without reserving space. The staging estimate
+uses the current source filesystem usage plus 24 GiB of copy and growth
+allowance and leaves 25% of /var free. Recheck before copying and monitor
+during migration. Sparse files, WAL and unrelated writes can exceed the
+estimate. No second dump is stored on the Ryzen or downloaded to the Mac.
+
+See [static provisioning](https://cloudnative-pg.io/docs/1.31/storage/#static-provisioning-of-persistent-volumes),
+[streaming replication](https://cloudnative-pg.io/docs/1.31/replication/) and
+[controlled promotion](https://cloudnative-pg.io/docs/1.31/kubectl-plugin/#promote).

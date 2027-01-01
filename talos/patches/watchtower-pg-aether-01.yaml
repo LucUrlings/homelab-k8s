@@ -1,0 +1,10 @@
+# Data only. Apply on aether-01 with the preparation helper.
+apiVersion: v1alpha1
+kind: UserVolumeConfig
+name: watchtower-pg
+volumeType: directory
+mount:
+  secure: true
+  owner: 0
+  group: 0
+  mode: 0o755
