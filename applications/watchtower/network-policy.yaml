@@ -92,6 +92,10 @@ spec:
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: cnpg-system
+        # The primary probes its peers for isolation over HTTPS.
+        - podSelector:
+            matchLabels:
+              cnpg.io/cluster: watchtower-postgres
       ports:
         - {protocol: TCP, port: 8000}
     - from:

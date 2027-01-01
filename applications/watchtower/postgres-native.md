@@ -1,11 +1,35 @@
-# Preparing native PostgreSQL storage on the Ryzen
+# Moving PostgreSQL to native Ryzen storage
 
-This stage reserves one static [PV](storage.yaml) for a future second PostgreSQL
-instance. The [live cluster declaration](postgres.yaml) continues to request
-one instance on Longhorn. Keep the existing database, application secrets,
-RabbitMQ, service names, backup job, and manual Argo CD policy unchanged.
+The [Cluster](postgres.yaml) requests a second instance on a static native
+volume. The existing Longhorn claim stays in place. The change takes effect
+when Watchtower is synced. Keep automatic sync disabled.
 
-## Before syncing the PV
+## Standby rollout
+
+Use the two selective syncs below while scraping and image processing remain
+paused. A full application sync also runs the migrator. Check that the only
+pending differences are the two resources below and that no prunes are pending.
+
+1. Sync only `networking.k8s.io:NetworkPolicy:watchtower-postgres`. Check
+   that the existing operator rule still allows port 8000 and that the same
+   port now accepts other Watchtower PostgreSQL pods in this namespace for
+   [primary isolation checks](https://cloudnative-pg.io/docs/1.31/failover/#primary-isolation).
+   Keep the existing replication rule on TCP 5432.
+2. Repeat the pre-copy checks below. Confirm that the primary is
+   `watchtower-postgres-1` and that the only instance name is its own.
+   Check the webhook, scheduled backup, host capacity and empty reservation.
+   Then sync only `postgresql.cnpg.io:Cluster:watchtower-postgres`.
+   CloudNativePG creates the claim and streams a physical copy inside Aether.
+   The copy continues if the client disconnects.
+3. Watch the new PVC binding, pod init containers, primary role, available
+   space and I/O pressure. Confirm streaming and replay on instance 2.
+   Keep the Longhorn primary and both claims. Plan the switchover separately.
+   CloudNativePG can still fail over if a primary becomes unhealthy.
+
+## Initial setup from #164 only, before reserving the volume
+
+Skip this section when the PV already exists. The original preparation
+scripts expect the one-instance manifests from #164.
 
 Use the Aether admin context on a Mac with Python 3, kubectl, yq v4 and
 talosctl. Keep the repository paths together. Review the [Talos directory

@@ -7,7 +7,7 @@ metadata:
     argocd.argoproj.io/sync-options: Prune=confirm,Delete=confirm
 spec:
   imageName: ghcr.io/cloudnative-pg/postgresql:18.7-system-trixie@sha256:0da7b865df2a9fdc1f62db9c919c9ba3598aa817e76f45d4eff7b5f457e6bb61
-  instances: 1
+  instances: 2
   enableSuperuserAccess: false
   bootstrap:
     initdb:
@@ -23,7 +23,8 @@ spec:
       pg_stat_statements.track: all
       wal_compression: pglz
   storage:
-    storageClass: longhorn-local
+    storageClass: local-nvme
+    resizeInUseVolumes: false
     size: 170Gi
   resources:
     requests:
