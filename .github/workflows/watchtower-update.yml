@@ -33,7 +33,7 @@ jobs:
           persist-credentials: false
       - name: Test Watchtower publication checks
         run: python3 -B -m unittest discover -s infrastructure/updates -p 'test_watchtower*.py' -v
-      - name: Verify the private main publications
+      - name: Verify the private main publication
         id: pins
         env:
           GH_TOKEN: ${{ secrets.WATCHTOWER_RELEASE_TOKEN }}
@@ -61,10 +61,9 @@ jobs:
           body: |
             Review [upstream changes](https://github.com/Sublevate/Watchtower/compare/${{ steps.pins.outputs.previous }}...${{ steps.pins.outputs.commit }}) and database migrations before merging.
 
-            - [Chart publication](https://github.com/Sublevate/Watchtower/actions/runs/${{ steps.pins.outputs.run }}) at `${{ steps.pins.outputs.commit }}`
+            - [Chart and image publication](https://github.com/Sublevate/Watchtower/actions/runs/${{ steps.pins.outputs.run }}) at `${{ steps.pins.outputs.commit }}`
             - OCI chart `${{ steps.pins.outputs.chart }}`
-            - Embedded application image `${{ steps.pins.outputs.image }}`
-            - [eBay compliance publication](https://github.com/Sublevate/Watchtower/actions/runs/${{ steps.pins.outputs.compliance_run }}) at `${{ steps.pins.outputs.compliance_commit }}`
+            - Application image `${{ steps.pins.outputs.image }}`
             - Compliance image `${{ steps.pins.outputs.compliance }}`
 
-            Both publishers passed the required build, scan and smoke checks. Verify backups and control-plane health before the manual Argo CD sync. Keep queue changes separate.
+            The chart and both image digests passed verification in the same workflow attempt. Verify backups and control-plane health before the manual Argo CD sync. Keep queue changes separate.

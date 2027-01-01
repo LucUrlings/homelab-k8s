@@ -1,4 +1,4 @@
-"""Narrow, offline edits to the two Watchtower OCI pins."""
+"""Update only the Watchtower OCI chart digest and its source version comment."""
 
 import re
 
@@ -27,10 +27,6 @@ spec:
             enabled: false
           imagePullSecrets:
             - name: ghcr-pull
-          images:
-            # Promoted from (?P<origin>the same commit as the chart|Sublevate/Watchtower (?P<sha>{_SHA})), run (?P<compliance_run>[1-9][0-9]*)\.
-            compliance:
-              ref: ghcr\.io/sublevate/watchtower-ebay-compliance@(?P<compliance>{_DIGEST})
           ebay:
 (?:            [^\n]*\n)+          components:
 (?:            [^\n]*\n)+    - repoURL: https://github\.com/LucUrlings/homelab-k8s\.git
@@ -71,49 +67,30 @@ def _match(text):
 def read_pins(text):
     match = _match(text)
     return dict(chart=match["chart"], app_sha=match["app_sha"],
-                app_number=int(match["app_number"]), app_attempt=int(match["app_attempt"]),
-                compliance=match["compliance"], compliance_run=int(match["compliance_run"]))
+                app_number=int(match["app_number"]), app_attempt=int(match["app_attempt"]))
 
 
-def _validate(run, application=False):
-    numbers = ("id", "run_number", "run_attempt") if application else ("id",)
-    fields = {"head_sha": _SHA, "image": _DIGEST}
-    if application:
-        fields["chart"] = _DIGEST
+def _validate(run):
+    fields = {"head_sha": _SHA, "chart": _DIGEST, "image": _DIGEST, "compliance": _DIGEST}
     if (not isinstance(run, dict)
-            or any(type(run.get(k)) is not int or run[k] < 1 for k in numbers)
+            or any(type(run.get(k)) is not int or run[k] < 1 for k in ("id", "run_number", "run_attempt"))
             or any(not isinstance(run.get(k), str) or not re.fullmatch(pattern, run[k])
                    for k, pattern in fields.items())):
         raise ValueError("Invalid Watchtower publication")
 
 
-def update_pins(text, app, compliance):
-    _validate(app, application=True)
+def update_pins(text, app):
+    _validate(app)
     match = _match(text)
     before = (int(match["app_number"]), int(match["app_attempt"]))
     after = (app["run_number"], app["run_attempt"])
-    if after < before or (after == before and app["head_sha"] != match["app_sha"]):
+    if after < before or (after[0] == before[0] and app["head_sha"] != match["app_sha"]):
         raise ValueError("Older or inconsistent Watchtower chart version")
     if (after == before) != (app["chart"] == match["chart"]):
         raise ValueError("Inconsistent Watchtower chart digest")
 
     edits = dict(app_number=str(after[0]), app_attempt=str(after[1]),
                  app_sha=app["head_sha"], chart=app["chart"])
-    # Resolve the original relative comment *before* moving the chart pin.
-    origin = match["sha"] or match["app_sha"]
-    if compliance is not None:
-        _validate(compliance)
-        old_run = int(match["compliance_run"])
-        if (compliance["id"] < old_run
-                or (compliance["id"] == old_run and compliance["head_sha"] != origin)):
-            raise ValueError("Older or inconsistent compliance publication")
-        origin = compliance["head_sha"]
-        edits.update(compliance_run=str(compliance["id"]), compliance=compliance["image"])
-    if origin != app["head_sha"] or any(
-        key in edits and edits[key] != match[key] for key in ("compliance", "compliance_run")
-    ):
-        edits["origin"] = f"Sublevate/Watchtower {origin}"
-
     result = match[0]
     for key in sorted(edits, key=match.start, reverse=True):
         result = result[:match.start(key)] + edits[key] + result[match.end(key):]

@@ -177,6 +177,11 @@ enable **Allow GitHub Actions to create and approve pull requests** in
 The workflow only proposes changes. Review the upstream chart and its CPU
 and memory defaults, merge the PR yourself, then sync Devstation manually.
 
+Aether follows signed builds from `main`. Keep the Git chart revision and
+image digest together. [Devstation #40](https://github.com/Sublevate/agent-devstation/pull/40)
+publishes an OCI chart on full releases. Aether ignores those release tags
+and keeps using the chart from each verified nightly commit.
+
 The [verifier](../../infrastructure/updates/devstation.py) checks the latest
 successful main run of `publish-nightly.yml` and its manifest and signing jobs.
 It resolves `nightly-<full SHA>` to an OCI index and verifies its digest

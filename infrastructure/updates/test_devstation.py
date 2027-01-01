@@ -105,6 +105,17 @@ class PublicationTest(unittest.TestCase):
         with patch.object(d, "fetch", return_value=json.dumps({"workflow_runs": [failed, self.run]})):
             self.assertEqual(d.latest(), self.run)
 
+    def test_only_main_nightlies_are_eligible(self):
+        release = dict(self.run, id=103, run_number=13, event="release",
+                       path=".github/workflows/publish-release.yml", head_branch="v1.0.0")
+        manual_release = dict(release, id=104, run_number=14, event="workflow_dispatch", head_branch="main")
+        tag_push = dict(self.run, id=105, run_number=15, head_branch="v1.0.0")
+        runs = [tag_push, manual_release, release]
+        with patch.object(d, "fetch", return_value=json.dumps({"workflow_runs": runs + [self.run]})):
+            self.assertEqual(d.latest(), self.run)
+        with patch.object(d, "fetch", return_value=json.dumps({"workflow_runs": runs})):
+            self.blocked(ValueError, "No successful main publication")
+
     def test_no_rollback(self):
         previous = self.put({"annotations": {d.RUN_KEY: "13"}})
         self.original = self.original.replace(self.previous, previous)
