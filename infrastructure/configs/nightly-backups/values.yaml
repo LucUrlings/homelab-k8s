@@ -1,0 +1,7 @@
+schedule: "0 4 * * *"
+timeZone: Europe/Amsterdam
+keepLast: 1
+restic:
+  image: docker.io/restic/restic:0.20.0@sha256:93999df80d4ac6cb148e82d2ef1fe6a81996f17ff535e772723538211b31555a
+postgres:
+  image: ghcr.io/cloudnative-pg/postgresql:18.7-system-trixie@sha256:0da7b865df2a9fdc1f62db9c919c9ba3598aa817e76f45d4eff7b5f457e6bb61

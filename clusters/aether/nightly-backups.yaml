@@ -1,0 +1,21 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: nightly-backups
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/LucUrlings/homelab-k8s.git
+    targetRevision: main
+    path: infrastructure/configs/nightly-backups
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: watchtower
+  syncPolicy:
+    automated:
+      enabled: true
+      prune: false
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true

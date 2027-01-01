@@ -79,7 +79,7 @@
     },
     {
       "description": "Keep Watchtower PostgreSQL and restore tools on PostgreSQL 18",
-      "matchFileNames": ["applications/watchtower/**"],
+      "matchFileNames": ["applications/watchtower/**", "infrastructure/configs/nightly-backups/values.yaml"],
       "matchPackageNames": ["ghcr.io/cloudnative-pg/postgresql"],
       "allowedVersions": "/^18\\.\\d+-system-trixie$/",
       "groupName": "Watchtower PostgreSQL and restore tools",

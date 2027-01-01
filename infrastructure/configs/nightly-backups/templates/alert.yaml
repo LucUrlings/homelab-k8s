@@ -1,0 +1,24 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: nightly-backups
+  namespace: watchtower
+  labels:
+    release: prometheus
+spec:
+  groups:
+    - name: nightly-backups
+      rules:
+        - alert: AetherNightlyBackupOverdue
+          expr: |
+            time() - (
+              kube_cronjob_status_last_successful_time{namespace=~"watchtower|agent-devstation",cronjob=~"watchtower-postgres-backup|agent-devstation-backup"}
+              or on (namespace, cronjob)
+              kube_cronjob_created{namespace=~"watchtower|agent-devstation",cronjob=~"watchtower-postgres-backup|agent-devstation-backup"}
+            ) > 30 * 3600
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: '{{ "{{ $labels.cronjob }}" }} has no successful backup in the last 30 hours'
+            description: 'Check the backup Job logs and the last verified snapshot on the i3. See infrastructure/backups/README.md.'
