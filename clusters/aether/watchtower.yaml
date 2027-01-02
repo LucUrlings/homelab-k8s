@@ -6,9 +6,9 @@ metadata:
 spec:
   project: default
   sources:
-    # 0.0.0-main.252.1 from Sublevate/Watchtower d57a8160664d174e01f02e55307d96a13aff911b. The chart pins both the application and eBay compliance images.
+    # 0.0.0-main.253.1 from Sublevate/Watchtower 26d6fdc812a9b44f1ac7f34c3fed005122fb35bd. The chart pins both the application and eBay compliance images.
     - repoURL: oci://ghcr.io/sublevate/charts/watchtower
-      targetRevision: "sha256:31e459b985c22a2148365622115700fb416402a3258545af4c8fa392795d1f1a"
+      targetRevision: "sha256:cc9526a77a3b55bf58364e1640cf5f17f001c654fbc7f0345cc3a9bc093c2f2f"
       path: .
       helm:
         releaseName: watchtower

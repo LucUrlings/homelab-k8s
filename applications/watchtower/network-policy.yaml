@@ -17,6 +17,11 @@ spec:
         - podSelector:
             matchLabels:
               app.kubernetes.io/name: watchtower-web
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/part-of: watchtower
+              app.kubernetes.io/name: watchtower-worker
+              app.kubernetes.io/component: worker-core
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: authentik

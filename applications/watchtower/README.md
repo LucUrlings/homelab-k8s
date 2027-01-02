@@ -22,7 +22,7 @@ The [repository credential](../../clusters/aether/watchtower-repository.yaml) su
 | --- | --- | --- |
 | `ghcr-pull` | `username`, `password` | Read the Watchtower application image, compliance image and chart |
 | `watchtower-postgres` | `password` | Dedicated database owner |
-| `watchtower-rabbitmq` | `username`, `password` | Web management and worker AMQP access to the restored broker |
+| `watchtower-rabbitmq` | `username`, `password` | Management access for the web app and `worker-core`, plus worker AMQP access |
 | `watchtower-s3` | `accessKey`, `secretKey` | Scoped media account for the web app and image worker |
 | `watchtower-ebay` | `clientId`, `clientSecret` | Production App ID and Cert ID for web, scheduler and eBay worker |
 | `watchtower-ebay-webhook` | `endpoint`, `verificationToken` | Exact public callback URL and matching eBay verification token |
@@ -34,7 +34,7 @@ The [repository credential](../../clusters/aether/watchtower-repository.yaml) su
 
 [Follow the HDD preparation and bucket instructions](minio-setup.md) before the first full sync. Stage both OIDC client secrets before merging the dashboard changes. Give the owner direct membership in each console group and verify that a nonmember is denied. Use the existing RabbitMQ login or the new AIStor administrator after signing in through Authentik.
 
-- [RabbitMQ](https://rabbitmq.lucurlings.nl) requires `RabbitMQ Admins`. Allow only the RabbitMQ proxy to reach management from the Authentik namespace. AMQP on port 5672 is private to the four worker roles and the two eBay compliance workloads.
+- [RabbitMQ](https://rabbitmq.lucurlings.nl) requires `RabbitMQ Admins`. Allow only the RabbitMQ proxy to reach management from the Authentik namespace. Within Watchtower, only the web app and `worker-core` can reach the management API on TCP 15672. The core worker checks that each queue has drained before automatically cancelling stale jobs for that queue. AMQP on port 5672 is private to the four worker roles and the two eBay compliance workloads.
 - [MinIO](https://minio.lucurlings.nl) requires `MinIO Admins`. The proxy uses port 9001. Watchtower uses the private S3 Service on port 9000.
 
 ## eBay account deletion
