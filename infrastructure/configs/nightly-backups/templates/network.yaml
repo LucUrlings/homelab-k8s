@@ -21,6 +21,27 @@ spec:
               app.kubernetes.io/name: agent-devstation-backup
       ports: [{protocol: TCP, port: 9000}]
 ---
+# Can be staged independently for the first shared export.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: nightly-backups-shared-s3
+  namespace: watchtower
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: watchtower-minio
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: postgresql
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: shared-postgres-backup
+      ports: [{protocol: TCP, port: 9000}]
+---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -37,7 +58,7 @@ spec:
             matchLabels:
               app.kubernetes.io/name: watchtower-postgres-backup
       ports: [{protocol: TCP, port: 5432}]
-{{- range $ns := list "agent-devstation" "watchtower" }}
+{{- range $ns := list "agent-devstation" "watchtower" "postgresql" }}
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -67,11 +88,11 @@ spec:
             matchLabels:
               app.kubernetes.io/name: watchtower-minio
       ports: [{protocol: TCP, port: 9000}]
-{{- if eq $ns "watchtower" }}
+{{- if or (eq $ns "watchtower") (eq $ns "postgresql") }}
     - to:
         - podSelector:
             matchLabels:
-              cnpg.io/cluster: watchtower-postgres
+              cnpg.io/cluster: {{ ternary "aether-postgres" "watchtower-postgres" (eq $ns "postgresql") }}
       ports: [{protocol: TCP, port: 5432}]
 {{- end }}
 {{- end }}

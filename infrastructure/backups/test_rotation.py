@@ -63,6 +63,54 @@ class Rotation(unittest.TestCase):
         self.assertEqual(len(json.loads(self.restic("snapshots", "--json"))), 1)
         self.assertEqual(self.restic("dump", latest, "/watchtower.dump"), b"new\n")
 
+    def test_shared_postgres(self):
+        app = "shared-postgres"
+        pg = self.root / "pg"
+        pg.mkdir()
+        self.script = (CHART / "shared-postgres.sh").read_text().replace("/pg/", str(pg) + "/")
+        self.script = self.script.replace("/tools:/usr/lib/postgresql/18/bin:", "")
+        self.env.update(PGHOST="aether-postgres-rw.postgresql.svc", PGSSLMODE="verify-full",
+                        DBS="authentik aveon")
+        self.simulate("psql", """
+case "$*" in
+  *datistemplate*) for db in $DBS; do echo "$db"; done ;;
+  *) test "$PGPASSWORD" = "key-$3" && echo t ;;
+esac""")
+        self.simulate("pg_dump", """
+echo "$PGPASSWORD"
+test "$PGPASSWORD" != "$FAIL_DUMP"
+""")
+        self.simulate("pg_restore", 'test "$(cat)" != "$FAIL_RESTORE"')
+        for db in self.env["DBS"].split():
+            (pg / db).write_text("key-" + db)
+        self.backup(app)
+        first = set(self.verified())
+        self.assertEqual(len(first), 2)
+        self.backup(app, INITIAL_TRIAL="yes")
+        self.assertTrue(first < set(self.verified()))
+        first = set(self.verified())
+        self.env["DBS"] += " bugsink umami"
+        self.backup(app, False)  # Database exists but credentials are missing.
+        for db in ("bugsink", "umami"):
+            (pg / db).write_text("key-" + db)
+        self.backup(app, False, FAIL_DUMP="key-aveon")
+        self.backup(app, False, FAIL_RESTORE="key-umami")
+        self.assertEqual(first, set(self.verified()))
+        self.backup(app)
+        self.backup(app)
+        current = set(self.verified())
+        self.assertFalse(first & current)
+        self.assertEqual(len(current), 4)
+        snaps = json.loads(self.restic("snapshots", "--json"))
+        self.assertEqual(len(snaps), 4)
+        for db in self.env["DBS"].split():
+            path = "/" + db + ".dump"
+            snap, = [s for s in snaps if s["paths"] == [path]]
+            self.assertEqual(self.restic("dump", snap["id"], path), ("key-" + db + "\n").encode())
+        self.backup(app, False, DBS="authentik aveon bugsink")
+        self.backup(app, False, DBS="authentik aveon unsupported")
+        self.assertEqual(current, set(self.verified()))
+
     def test_devstation(self):
         app = "agent-devstation"
         home = self.root / "source/home"

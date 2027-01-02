@@ -1,4 +1,4 @@
-"""Prepare the two repositories before merge or report the latest verified snapshots."""
+"""Prepare repositories before merge or report the latest verified snapshots."""
 import argparse
 import base64
 import datetime as dt
@@ -10,7 +10,8 @@ import tempfile
 
 import provision as p
 
-NAMESPACES = {"aether-watchtower-postgres": "watchtower", "aether-agent-devstation": "agent-devstation"}
+NAMESPACES = {"aether-watchtower-postgres": "watchtower", "aether-agent-devstation": "agent-devstation",
+              "aether-shared-postgres": "postgresql"}
 CREDENTIALS = ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "RESTIC_PASSWORD")
 
 
@@ -30,6 +31,39 @@ def pending_secret(bucket, keys):
                   and all(existing["data"].get(k) == v for k, v in data.items()),
                   "Unexpected existing Secret " + name + ". Nothing will be replaced.")
     return args, secret, existing
+
+
+def recent(snaps):
+    latest = max(dt.datetime.fromisoformat(s["time"].replace("Z", "+00:00")) for s in snaps)
+    hours = (dt.datetime.now(dt.timezone.utc) - latest).total_seconds() / 3600
+    print(len(snaps), "verified snapshot(s). Most recent", latest.isoformat(), f"({hours:.1f} hours ago)")
+    return 0 <= hours <= 30
+
+
+def shared_status(snaps):
+    # Detect a new database even before the first successful backup containing it.
+    raw = p.run("kubectl", "--context", "admin@aether", "-n", "postgresql", "get",
+                "databases.postgresql.cnpg.io", "-o", "json")
+    expected = {"authentik", "aveon"}
+    for db in json.loads(raw)["items"]:
+        spec = db["spec"]
+        if spec["cluster"]["name"] == "aether-postgres" and spec.get("ensure", "present") == "present":
+            expected.add(spec["name"])
+    groups = {}
+    for snap in snaps:
+        paths = snap["paths"]
+        p.require(len(paths) == 1 and re.fullmatch(r"/(authentik|aveon|umami|bugsink)\.dump", paths[0]),
+                  "Unexpected shared database backup path.")
+        groups.setdefault(paths[0][1:-5], []).append(snap)
+    ok = True
+    for name in sorted(expected | groups.keys()):
+        print(name, end=": ")
+        if name not in groups:
+            print("No verified snapshot yet.")
+            ok = False
+        else:
+            ok = recent(groups[name]) and ok
+    return ok
 
 
 def inspect(link, bucket, keys, home, stage):
@@ -74,10 +108,8 @@ def inspect(link, bucket, keys, home, stage):
     if not snaps:
         print("No verified snapshot yet.")
         return False
-    latest = max(dt.datetime.fromisoformat(s["time"].replace("Z", "+00:00")) for s in snaps)
-    hours = (dt.datetime.now(dt.timezone.utc) - latest).total_seconds() / 3600
-    print(len(snaps), "verified snapshot(s). Most recent", latest.isoformat(), f"({hours:.1f} hours ago)")
-    return existing is not None and 0 <= hours <= 30
+    healthy = shared_status(snaps) if bucket == "aether-shared-postgres" else recent(snaps)
+    return existing is not None and healthy
 
 
 def main():

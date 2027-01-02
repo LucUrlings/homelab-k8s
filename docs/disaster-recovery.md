@@ -8,8 +8,10 @@ starting Argo CD. Reissue generated credentials as needed.
 Keep stateful apps stopped until their data and credentials are
 restored and verified. Git cannot recover database rows or PVC contents.
 Check the [nightly i3 backups](../infrastructure/backups/README.md) for Watchtower
-PostgreSQL and the two native Devstation volumes. Verify snapshot times before
-using them. Keep the Aether vault and the MinIO HDD available during recovery.
+PostgreSQL, the shared Aether application databases and the two native Devstation
+volumes. Verify the snapshot time of each dump independently. Recreate shared
+roles and credentials before restoring the associated databases. Keep the
+Aether vault and the MinIO HDD available during recovery.
 RabbitMQ, media, other applications and etcd require separate recovery plans.
 
 Old encrypted etcd snapshots in B2 expire under the existing lifecycle

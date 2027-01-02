@@ -12,9 +12,9 @@ spec:
         - alert: AetherNightlyBackupOverdue
           expr: |
             time() - (
-              kube_cronjob_status_last_successful_time{namespace=~"watchtower|agent-devstation",cronjob=~"watchtower-postgres-backup|agent-devstation-backup"}
+              kube_cronjob_status_last_successful_time{namespace=~"watchtower|agent-devstation|postgresql",cronjob=~"watchtower-postgres-backup|agent-devstation-backup|shared-postgres-backup"}
               or on (namespace, cronjob)
-              kube_cronjob_created{namespace=~"watchtower|agent-devstation",cronjob=~"watchtower-postgres-backup|agent-devstation-backup"}
+              kube_cronjob_created{namespace=~"watchtower|agent-devstation|postgresql",cronjob=~"watchtower-postgres-backup|agent-devstation-backup|shared-postgres-backup"}
             ) > 30 * 3600
           for: 10m
           labels:
