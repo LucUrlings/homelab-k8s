@@ -1,12 +1,14 @@
 {{- if not (has (int .Values.keepLast) (list 1 2 7)) }}{{ fail "keepLast must be 1, 2 or 7" }}{{ end }}
-{{- range $app := list "watchtower-postgres" "agent-devstation" }}
-{{- $pg := eq $app "watchtower-postgres" }}
+{{- $namespaces := dict "watchtower-postgres" "watchtower" "agent-devstation" "agent-devstation" "shared-postgres" "postgresql" }}
+{{- range $app := list "watchtower-postgres" "agent-devstation" "shared-postgres" }}
+{{- $shared := eq $app "shared-postgres" }}
+{{- $pg := ne $app "agent-devstation" }}
 ---
 apiVersion: batch/v1
 kind: CronJob
 metadata:
   name: {{ $app }}-backup
-  namespace: {{ ternary "watchtower" "agent-devstation" $pg }}
+  namespace: {{ index $namespaces $app }}
 spec:
   schedule: {{ $.Values.schedule | quote }}
   timeZone: {{ $.Values.timeZone | quote }}
@@ -65,7 +67,7 @@ spec:
               command: [{{ ternary "/bin/bash" "/bin/sh" $pg }}, -c]
               args:
                 - |
-{{ $.Files.Get "backup.sh" | indent 18 }}
+{{ $.Files.Get (ternary "shared-postgres.sh" "backup.sh" $shared) | indent 18 }}
               securityContext:
                 readOnlyRootFilesystem: true
                 allowPrivilegeEscalation: false
@@ -92,7 +94,13 @@ spec:
                 - {name: GOMEMLIMIT, value: 640MiB}
                 - {name: TMPDIR, value: /tmp}
                 - {name: HOME, value: /tmp}
-                {{- if $pg }}
+                {{- if $shared }}
+                - {name: PGHOST, value: aether-postgres-rw.postgresql.svc}
+                - {name: PGSSLMODE, value: verify-full}
+                - {name: PGSSLROOTCERT, value: /pg/ca.crt}
+                - {name: PGCONNECT_TIMEOUT, value: "15"}
+                - {name: PGOPTIONS, value: "-c default_transaction_read_only=on"}
+                {{- else if $pg }}
                 - {name: PGHOST, value: watchtower-postgres-rw}
                 - {name: PGUSER, value: watchtower}
                 - {name: PGDATABASE, value: watchtower}
@@ -105,6 +113,11 @@ spec:
                       key: password
                 {{- end }}
               volumeMounts:
+                {{- if $shared }}
+                - name: pg-credentials
+                  mountPath: /pg
+                  readOnly: true
+                {{- end }}
                 - name: scratch
                   mountPath: /tmp
                 {{- if $pg }}
@@ -119,6 +132,23 @@ spec:
                 {{- end }}
                 {{- end }}
           volumes:
+            {{- if $shared }}
+            - name: pg-credentials
+              projected:
+                defaultMode: 0440
+                sources:
+                  - secret:
+                      name: aether-postgres-ca
+                      items:
+                        - {key: ca.crt, path: ca.crt}
+                  {{- range $db := list "authentik" "aveon" "umami" "bugsink" }}
+                  - secret:
+                      name: {{ $db }}-postgres
+                      optional: {{ or (eq $db "umami") (eq $db "bugsink") }}
+                      items:
+                        - {key: password, path: {{ $db }}}
+                  {{- end }}
+            {{- end }}
             - name: scratch
               emptyDir:
                 sizeLimit: 2Gi

@@ -74,6 +74,24 @@ class Repos(unittest.TestCase):
         self.assertTrue(self.call(False))
         self.assertEqual(self.writes, ["init", "secret"])
 
+    def test_shared_snapshots_checked_individually(self):
+        self.assertEqual(r.NAMESPACES["aether-shared-postgres"], "postgresql")
+        now = r.dt.datetime.now(r.dt.timezone.utc)
+        snaps = [{"time": now.isoformat(), "paths": [f"/{db}.dump"]} for db in ("authentik", "aveon")]
+        db = {"spec": {"cluster": {"name": "aether-postgres"}, "name": "umami"}}
+        with patch.object(r.p, "run") as api, contextlib.redirect_stdout(io.StringIO()):
+            api.return_value = json.dumps({"items": []})
+            self.assertTrue(r.shared_status(snaps))
+            api.return_value = json.dumps({"items": [db]})
+            self.assertFalse(r.shared_status(snaps))
+            snaps.append({"time": (now - r.dt.timedelta(hours=31)).isoformat(), "paths": ["/umami.dump"]})
+            self.assertFalse(r.shared_status(snaps))
+            snaps.append({"time": now.isoformat(), "paths": ["/umami.dump"]})
+            self.assertTrue(r.shared_status(snaps))
+            snaps[0]["paths"] = ["/other.dump"]
+            with self.assertRaises(SystemExit):
+                r.shared_status(snaps)
+
     def test_nonempty_and_missing_config(self):
         self.empty = False
         with self.assertRaises(SystemExit):

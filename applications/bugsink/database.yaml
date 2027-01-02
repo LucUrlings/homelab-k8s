@@ -1,0 +1,22 @@
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
+  name: aether-postgres-bugsink
+  namespace: postgresql
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=confirm,Delete=confirm
+spec:
+  name: bugsink
+  owner: bugsink
+  cluster:
+    name: aether-postgres
+  ensure: present
+  databaseReclaimPolicy: retain
+  permissions:
+    connect:
+      - name: public
+        type: revoke
+      - name: bugsink
+        type: grant
+      - name: cnpg_metrics_exporter
+        type: grant

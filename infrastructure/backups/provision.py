@@ -12,7 +12,7 @@ import subprocess as sp
 import sys
 import tempfile
 
-BUCKETS = ("aether-watchtower-postgres", "aether-agent-devstation")
+BUCKETS = ("aether-watchtower-postgres", "aether-agent-devstation", "aether-shared-postgres")
 ADMIN = "watchtower-minio"
 TAG = "aether-backups-v1"
 FIELDS = ("accessKey", "secretKey", "password")
@@ -227,12 +227,13 @@ def create(link, admin):
 
 def verify(link):
     found = items()
-    require(all(n in found for n in BUCKETS), "Both scoped Aether items must exist for --check.")
+    require(all(n in found for n in BUCKETS), "All scoped Aether items must exist for --check.")
     pairs = [saved_keys(n, found[n]) for n in BUCKETS]
-    require(all(a != b for a, b in zip(*pairs)), "The backup credentials must be independent.")
+    require(all(len(set(column)) == len(pairs) for column in zip(*pairs)),
+            "The backup credentials must be independent.")
     for name, keys in zip(BUCKETS, pairs):
         check_scope(link, name, keys, (*BUCKETS, "watchtower-media"))
-    print("Both scoped keys work. Cross-bucket and media bucket HEAD requests were denied.")
+    print("All scoped keys work. Cross-bucket and media bucket HEAD requests were denied.")
 
 
 def main():

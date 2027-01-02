@@ -198,7 +198,22 @@ class Provision(unittest.TestCase):
         self.preview.clear()
         self.execute("--create")
         self.assertEqual(self.items[NAMES[0]], original)
-        self.assertEqual(self.preview, [NAMES[1]])
+        self.assertEqual(self.preview, list(NAMES[1:]))
+
+    def test_add_shared_to_installed_pair(self):
+        self.assertEqual(NAMES[2], "aether-shared-postgres")
+        self.failure = NAMES[2]
+        with self.assertRaises(SystemExit):
+            self.execute("--create")
+        original = {n: dict(self.items[n]) for n in NAMES[:2]}
+        self.preview.clear()
+        self.failure = None
+        self.execute("--create")
+        self.assertEqual(self.preview, [NAMES[2]])
+        self.assertEqual({n: self.items[n] for n in original}, original)
+        self.items[NAMES[2]]["password"] = self.items[NAMES[0]]["password"]
+        with self.assertRaises(SystemExit):
+            self.execute("--check")
 
     def test_no_resume_on_scope_or_origin_failure(self):
         self.first_pair_only()
