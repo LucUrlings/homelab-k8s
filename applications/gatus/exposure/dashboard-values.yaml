@@ -1,0 +1,6 @@
+dashboards:
+  gatus:
+    title: Gatus
+    namespace: gatus
+    service: gatus
+    port: 8080
