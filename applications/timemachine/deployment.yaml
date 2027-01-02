@@ -62,7 +62,7 @@ spec:
               mountPath: /backup
       containers:
         - name: timemachine
-          image: mbentley/timemachine:smb@sha256:e32983982bf23feca9ec70d70bfa3a97bbecfca8e47a67b081b1472def2420cd
+          image: mbentley/timemachine:smb@sha256:a8f1cdaa2bfac24ea63b07cf860be19523d19907ceae383681ed0a2d458f8e80
           imagePullPolicy: Always
           # The image runs adduser with the share as its home. Restore the mode
           # required by check-storage before starting Samba on every boot.
