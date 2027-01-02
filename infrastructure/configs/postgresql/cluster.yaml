@@ -37,7 +37,29 @@ spec:
         replication: false
         passwordSecret:
           name: aveon-postgres
+      - name: umami
+        ensure: present
+        login: true
+        superuser: false
+        createdb: false
+        createrole: false
+        replication: false
+        passwordSecret:
+          name: umami-postgres
+      - name: bugsink
+        ensure: present
+        login: true
+        superuser: false
+        createdb: false
+        createrole: false
+        replication: false
+        passwordSecret:
+          name: bugsink-postgres
   postgresql:
     pg_hba:
       - hostssl aveon aveon all scram-sha-256
       - host all aveon all reject
+      - hostssl umami umami all scram-sha-256
+      - host all umami all reject
+      - hostssl bugsink bugsink all scram-sha-256
+      - host all bugsink all reject

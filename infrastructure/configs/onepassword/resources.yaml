@@ -17,6 +17,8 @@ spec:
         - jellyfin
         - timemachine
         - watchtower
+        - umami
+        - bugsink
   provider:
     onepasswordSDK:
       vault: Aether
